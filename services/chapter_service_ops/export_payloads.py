@@ -75,13 +75,21 @@ def build_chapter_export_payloads(chapter_id: int) -> Tuple[str, str, str, str, 
         cls_id = int(b.get("class_id") or 0)
         block_type = CLASS_ID_TO_TYPE.get(cls_id, "bubble")
 
-        dialogues.append({
+        # `speaker` и `ru` необязательны: пустые поля не пишем, чтобы не тратить
+        # токены LLM на пары `"speaker": ""` / `"ru": ""`.
+        item: Dict[str, str] = {
             "id": f"{p_num}-{bubble_order}",
             "type": block_type,
-            "speaker": b["speaker"] or "",
-            "raw": b["jap_text"] or "",
-            "ru": b["rus_text"] or ""
-        })
+        }
+        speaker = b["speaker"] or ""
+        if speaker.strip():
+            item["speaker"] = speaker
+        item["raw"] = b["jap_text"] or ""
+        ru_text = b["rus_text"] or ""
+        if ru_text.strip():
+            item["ru"] = ru_text
+
+        dialogues.append(item)
 
     context_payload = {
         "instructions": CLAUDE_CHATGPT_EXPORT_INSTRUCTIONS,

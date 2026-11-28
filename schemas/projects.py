@@ -23,6 +23,7 @@ class UpdateTitleSettingsRequest(BaseModel):
     auto_oval_bubble: Optional[bool] = None
     default_padding: Optional[str] = None
     default_hyphenation: Optional[bool] = None
+    default_stroke: Optional[bool] = None
     font_bubble: Optional[str] = None
     font_thought: Optional[str] = None
     font_sfx: Optional[str] = None
@@ -30,6 +31,16 @@ class UpdateTitleSettingsRequest(BaseModel):
     show_sfx: Optional[bool] = None
     dict_nlp_mode: Optional[str] = None
     export_format: Optional[str] = None
+    brush_model: Optional[str] = None
+    brush_threshold: Optional[float] = None
+    brush_extra_dilate: Optional[int] = None
+    brush_max_side: Optional[int] = None
+    auto_reshape_free_text: Optional[bool] = None
+    free_text_aspect_ratio: Optional[float] = None
+    auto_angle_bubble: Optional[bool] = None
+    auto_angle_thought: Optional[bool] = None
+    auto_angle_free_text: Optional[bool] = None
+    auto_angle_sfx: Optional[bool] = None
 
 
 class GlossaryItemCreate(BaseModel):

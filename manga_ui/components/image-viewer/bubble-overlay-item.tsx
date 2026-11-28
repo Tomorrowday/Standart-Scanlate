@@ -37,9 +37,16 @@ export interface BubbleOverlayItemProps {
   defaultFontSize?: number
   /** Автоматически превращать пустой бабл речи в овал после ввода перевода. */
   autoOvalBubble?: boolean
+  /** Авто-переориентация Free-Text (класс 2) после первого перевода. */
+  autoReshapeFreeText?: boolean
+  freeTextAspectRatio?: number
+  hasCleanScan?: boolean
   onStartTransform: (e: React.MouseEvent, box: TextBlock, action: EditAction) => void
   onSelect: (id: string) => void
   onUpdate?: (id: string, patch: Partial<TextBlock>) => void
+  onUpdateTransient?: (id: string, patch: Partial<TextBlock>) => void
+  getHistoryDepth?: () => number
+  onTruncateHistory?: (depth: number) => void
 }
 
 export const BubbleOverlayItem = memo(function BubbleOverlayItem({
@@ -57,9 +64,15 @@ export const BubbleOverlayItem = memo(function BubbleOverlayItem({
   activeRotation,
   defaultFontSize = 14,
   autoOvalBubble = true,
+  autoReshapeFreeText = false,
+  freeTextAspectRatio = 1.5,
+  hasCleanScan = false,
   onStartTransform,
   onSelect,
   onUpdate,
+  onUpdateTransient,
+  getHistoryDepth,
+  onTruncateHistory,
 }: BubbleOverlayItemProps) {
   const isDraft = box.id === "__draft__"
   const hasTranslation = Boolean(box.rusText && box.rusText.trim())
@@ -86,6 +99,7 @@ export const BubbleOverlayItem = memo(function BubbleOverlayItem({
   } = useBubbleScreenLayout({ imgElement, box, currentW, currentH, defaultFontSize })
 
   const handleMouseDown = (e: React.MouseEvent, action: EditAction) => {
+    if (e.button !== 0) return
     if (isInlineEditing) return
     e.stopPropagation()
     onSelect(box.id)
@@ -126,6 +140,7 @@ export const BubbleOverlayItem = memo(function BubbleOverlayItem({
       currentH={currentH}
       onSelect={onSelect}
       onUpdate={onUpdate}
+      onUpdateTransient={onUpdateTransient}
     />
   )
 
@@ -157,8 +172,14 @@ export const BubbleOverlayItem = memo(function BubbleOverlayItem({
         masterBoxPixelH={masterBoxPixelH}
         screenScale={screenScale}
         autoOvalBubble={autoOvalBubble}
+        autoReshapeFreeText={autoReshapeFreeText}
+        freeTextAspectRatio={freeTextAspectRatio}
+        hasCleanScan={hasCleanScan}
         computeReflowedState={computeReflowedState}
         onUpdate={onUpdate}
+        onUpdateTransient={onUpdateTransient}
+        getHistoryDepth={getHistoryDepth}
+        onTruncateHistory={onTruncateHistory}
         onClose={() => setIsInlineEditing(false)}
       />
     )

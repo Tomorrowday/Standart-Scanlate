@@ -1,12 +1,13 @@
-import re
-import urllib.request
-import json
 from typing import Dict, Any, List
 from fastapi import HTTPException
 
 from database import db_session, get_db
-from ml.models import ml
-from services.translator import translate_chapter_dialogues, sanitize_translation
+from services.translator_ops.ollama import translate_via_ollama
+from services.page_service_ops.free_text_reshape import (
+    clamp_free_text_aspect_ratio,
+    get_image_size_fast,
+    reshape_free_text_box,
+)
 from logger import logger
 
 CLASS_TYPE_LABELS = {
@@ -22,85 +23,8 @@ def _translate_chapter_via_ollama(
     title_description: str = "",
     glossary_rows: List[Dict[str, Any]] = None,
 ) -> Dict[str, str]:
-    """Локальный перевод главы через Ollama, если Gemini не настроен."""
-    base_url = "http://localhost:11434"
-    req_tags = urllib.request.Request(f"{base_url}/api/tags", method="GET")
-    with urllib.request.urlopen(req_tags, timeout=2.5) as resp:
-        tags_data = json.loads(resp.read().decode("utf-8"))
-        models = [m.get("name", "") for m in tags_data.get("models", [])]
-
-    if not models:
-        raise RuntimeError("В локальной Ollama не найдено загруженных моделей.")
-
-    chosen_model = next((m for m in models if "qwen" in m.lower() or "llama" in m.lower()), models[0])
-
-    lines = []
-    for idx, it in enumerate(dialogue_items):
-        b_type = CLASS_TYPE_LABELS.get(int(it.get("class_id") or 0), "bubble")
-        spk = f"[{it['speaker']}] " if it.get("speaker") else ""
-        lines.append(f"[{idx + 1}] ({b_type}) {spk}{it['text']}")
-
-    glossary_text = ""
-    if glossary_rows:
-        g_lines = [f"- {g.get('jap_word') or ''} -> {g.get('rus_word')} ({g.get('context') or ''})" for g in glossary_rows]
-        glossary_text = "\nГлоссарий:\n" + "\n".join(g_lines) + "\n"
-
-    synopsis_text = f"\nСинопсис:\n{title_description}\n" if title_description else ""
-
-    prompt = (
-        "Ты профессиональный литературный переводчик манги с японского на русский язык.\n"
-        "Переведи реплики главы по порядку. В скобках указан тип блока: "
-        "(bubble) — живая речь в бабле, (thought) — мысли/нарратив, (text) — надпись на фоне, (sfx) — звук.\n"
-        f"{synopsis_text}{glossary_text}\n"
-        "КАТЕГОРИЧЕСКИ ЗАПРЕЩЕНО писать в ответе тип блока, имена спикеров или пояснения!\n"
-        "Формат ответа СТРОГО:\n"
-        "[1] Русский перевод первой реплики\n"
-        "[2] Русский перевод второй реплики\n\n"
-        "Оригинал:\n" + "\n".join(lines)
-    )
-
-    payload = json.dumps({
-        "model": chosen_model,
-        "prompt": prompt,
-        "stream": False,
-        "options": {"temperature": 0.3},
-    }).encode("utf-8")
-
-    req_gen = urllib.request.Request(
-        f"{base_url}/api/generate",
-        data=payload,
-        headers={"Content-Type": "application/json"},
-        method="POST",
-    )
-    with urllib.request.urlopen(req_gen, timeout=180.0) as resp:
-        gen_data = json.loads(resp.read().decode("utf-8"))
-
-    raw_response = gen_data.get("response", "")
-    result_map: Dict[str, str] = {}
-    current_idx: int = -1
-    block_parts: Dict[int, List[str]] = {}
-    block_order: List[int] = []
-
-    for raw_line in raw_response.split("\n"):
-        line = raw_line.strip()
-        if not line or line.startswith("```"):
-            continue
-
-        match = re.match(r"^\[(\d+)\]\s*(.*)$", line)
-        if match:
-            current_idx = int(match.group(1)) - 1
-            if current_idx not in block_parts:
-                block_parts[current_idx] = []
-                block_order.append(current_idx)
-            block_parts[current_idx].append(match.group(2))
-        elif current_idx >= 0:
-            block_parts[current_idx].append(line)
-
-    for idx in block_order:
-        if 0 <= idx < len(dialogue_items):
-            result_map[dialogue_items[idx]["id"]] = sanitize_translation("\n".join(block_parts[idx]))
-
-    return result_map
+    """Локальный перевод главы через Ollama (общий сервис, чанками)."""
+    return translate_via_ollama(dialogue_items, title_description, glossary_rows)
 
 
 def translate_chapter_endpoint(chapter_id: int):
@@ -109,7 +33,8 @@ def translate_chapter_endpoint(chapter_id: int):
         cur = conn.cursor()
         cur.execute(
             """
-            SELECT c.id, c.title_id, t.description, g.auto_oval_bubble
+            SELECT c.id, c.title_id, t.description, g.auto_oval_bubble,
+                   g.auto_reshape_free_text, g.free_text_aspect_ratio
             FROM chapters c
             JOIN titles t ON t.id = c.title_id
             LEFT JOIN global_settings g ON g.id = 1
@@ -124,13 +49,17 @@ def translate_chapter_endpoint(chapter_id: int):
         title_id = ch_row["title_id"]
         title_desc = ch_row["description"] or ""
         auto_oval = bool(ch_row["auto_oval_bubble"]) if ch_row["auto_oval_bubble"] is not None else True
+        reshape_enabled = bool(ch_row["auto_reshape_free_text"])
+        reshape_ratio = clamp_free_text_aspect_ratio(ch_row["free_text_aspect_ratio"])
 
         cur.execute("SELECT jap_word, rus_word, context FROM glossary WHERE title_id = ?", (title_id,))
         glossary_rows = [dict(r) for r in cur.fetchall()]
 
         cur.execute(
             """
-            SELECT tb.id, tb.jap_text, tb.speaker, tb.class_id, tb.shape, p.page_number
+            SELECT tb.id, tb.page_id, tb.jap_text, tb.speaker, tb.class_id, tb.shape,
+                   tb.rus_text, tb.x, tb.y, tb.width, tb.height,
+                   p.page_number, p.file_path, p.clean_path
             FROM text_blocks tb
             JOIN pages p ON p.id = tb.page_id
             WHERE p.chapter_id = ? AND TRIM(tb.jap_text) != ''
@@ -141,7 +70,12 @@ def translate_chapter_endpoint(chapter_id: int):
         blocks = [dict(r) for r in cur.fetchall()]
 
     if not blocks:
-        return {"success": True, "updated_count": 0, "message": "Нет распознанных японских реплик для перевода."}
+        return {
+            "success": True,
+            "updated_count": 0,
+            "updated_page_ids": [],
+            "message": "Нет распознанных японских реплик для перевода.",
+        }
 
     chapter_dialogue = [
         {
@@ -156,10 +90,7 @@ def translate_chapter_endpoint(chapter_id: int):
     ]
 
     try:
-        if ml.gemini_model:
-            translations = translate_chapter_dialogues(chapter_dialogue, glossary_rows, title_desc)
-        else:
-            translations = _translate_chapter_via_ollama(chapter_dialogue, title_desc, glossary_rows)
+        translations = _translate_chapter_via_ollama(chapter_dialogue, title_desc, glossary_rows)
     except Exception as e:
         logger.error(f"Ошибка при пакетном переводе главы {chapter_id}: {e}")
         raise HTTPException(
@@ -171,6 +102,17 @@ def translate_chapter_endpoint(chapter_id: int):
         )
 
     updated_count = 0
+    updated_page_ids: set[int] = set()
+    # Размеры страниц читаются из заголовка файла и кэшируются по page_id.
+    page_size_cache: Dict[int, Any] = {}
+
+    def _page_image_size(block: Dict[str, Any]):
+        page_id = int(block["page_id"])
+        if page_id not in page_size_cache:
+            file_path = block.get("file_path")
+            page_size_cache[page_id] = get_image_size_fast(file_path) if file_path else None
+        return page_size_cache[page_id]
+
     with db_session() as cur:
         for b in blocks:
             b_id = b["id"]
@@ -182,27 +124,60 @@ def translate_chapter_endpoint(chapter_id: int):
             if int(b.get("class_id") or 0) == 0 and auto_oval:
                 new_shape = "ellipse"
 
-            cur.execute(
-                """
-                UPDATE text_blocks
-                SET rus_text = ?, shape = ?, status = 'translated'
-                WHERE id = ?
-                """,
-                (trans_text, new_shape, b_id)
-            )
-            updated_count += 1
+            # Free-Text переориентируем только при первом переводе и только
+            # после клина: до клина вертикальные координаты ещё нужны клинеру.
+            reshaped = None
+            had_translation = bool((b.get("rus_text") or "").strip())
+            if (
+                reshape_enabled
+                and int(b.get("class_id") or 0) == 2
+                and not had_translation
+                and b.get("clean_path")
+            ):
+                size = _page_image_size(b)
+                if size:
+                    reshaped = reshape_free_text_box(
+                        b["x"], b["y"], b["width"], b["height"],
+                        size[0], size[1], reshape_ratio,
+                    )
 
-        cur.execute(
-            """
-            UPDATE pages
-            SET status = 'translated'
-            WHERE chapter_id = ? AND status != 'done'
-            """,
-            (chapter_id,)
-        )
+            if reshaped:
+                cur.execute(
+                    """
+                    UPDATE text_blocks
+                    SET rus_text = ?, shape = ?, status = 'translated',
+                        x = ?, y = ?, width = ?, height = ?
+                    WHERE id = ?
+                    """,
+                    (trans_text, new_shape, reshaped[0], reshaped[1], reshaped[2], reshaped[3], b_id)
+                )
+            else:
+                cur.execute(
+                    """
+                    UPDATE text_blocks
+                    SET rus_text = ?, shape = ?, status = 'translated'
+                    WHERE id = ?
+                    """,
+                    (trans_text, new_shape, b_id)
+                )
+            updated_count += 1
+            updated_page_ids.add(int(b["page_id"]))
+
+        # Статус `translated` ставим только страницам, где реально появился перевод.
+        if updated_page_ids:
+            placeholders = ",".join("?" for _ in updated_page_ids)
+            cur.execute(
+                f"""
+                UPDATE pages
+                SET status = 'translated'
+                WHERE id IN ({placeholders}) AND status != 'done'
+                """,
+                tuple(updated_page_ids)
+            )
 
     return {
         "success": True,
         "updated_count": updated_count,
+        "updated_page_ids": sorted(updated_page_ids),
         "message": f"Переведено {updated_count} из {len(blocks)} реплик главы.",
     }

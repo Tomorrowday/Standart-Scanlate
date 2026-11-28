@@ -15,6 +15,7 @@ import { checkOllamaConnection } from "@/lib/api/ollama"
 import { SettingsTogglesTab } from "@/components/settings-modal/settings-toggles-tab"
 import { SettingsParametersTab } from "@/components/settings-modal/settings-parameters-tab"
 import type { OllamaStatus } from "@/components/settings-modal/ollama-status-card"
+import { openUiLayer } from "@/lib/ui-layer-store"
 
 export interface SettingsModalProps {
   onClose: () => void
@@ -26,6 +27,10 @@ export function SettingsModal({
   onSettingsUpdated,
 }: SettingsModalProps) {
   const [mounted, setMounted] = useState(false)
+
+  // Пока модалка открыта, глобальные хоткеи страницы не должны срабатывать.
+  useEffect(() => openUiLayer(), [])
+
   const [activeTab, setActiveTab] = useState<"toggles" | "parameters">("toggles")
   const [loading, setLoading] = useState(true)
   const [isSaving, setIsSaving] = useState(false)
@@ -33,6 +38,9 @@ export function SettingsModal({
 
   const [availableDetectors, setAvailableDetectors] = useState<Record<string, string>>({})
   const [availableCleaners, setAvailableCleaners] = useState<Record<string, string>>({})
+  const [availableBrushModels, setAvailableBrushModels] = useState<Record<string, string>>({
+    opencv: "OpenCV (эвристика, без нейросети)",
+  })
   const [availableOcrModels, setAvailableOcrModels] = useState<Record<string, string>>({
     "manga-ocr-base": "manga-ocr-base (Default)",
   })
@@ -41,6 +49,7 @@ export function SettingsModal({
   const [autoOvalBubble, setAutoOvalBubble] = useState<boolean>(true)
   const [defaultPadding, setDefaultPadding] = useState<"safe" | "fit">("safe")
   const [defaultHyphenation, setDefaultHyphenation] = useState<boolean>(true)
+  const [defaultStroke, setDefaultStroke] = useState<boolean>(false)
 
   // Тогглы клинера (LaMa)
   const [lamaDownscale, setLamaDownscale] = useState<boolean>(false)
@@ -54,10 +63,24 @@ export function SettingsModal({
   // Формат сохранения готовых страниц в папку translated
   const [exportFormat, setExportFormat] = useState<ExportFormat>("png")
 
+  // Авто-переориентация Free-Text (класс 2) после перевода
+  const [autoReshapeFreeText, setAutoReshapeFreeText] = useState<boolean>(false)
+  const [freeTextAspectRatio, setFreeTextAspectRatio] = useState<number>(1.5)
+
+  // Авто-определение угла наклона текста при детекции (отдельный флаг по классам)
+  const [autoAngleBubble, setAutoAngleBubble] = useState<boolean>(false)
+  const [autoAngleThought, setAutoAngleThought] = useState<boolean>(false)
+  const [autoAngleFreeText, setAutoAngleFreeText] = useState<boolean>(false)
+  const [autoAngleSfx, setAutoAngleSfx] = useState<boolean>(false)
+
   // Параметры моделей и шрифтов
   const [detectorModel, setDetectorModel] = useState<string>("yolo_manga.pt")
   const [ocrModel, setOcrModel] = useState<string>("manga-ocr-base")
   const [cleanModel, setCleanModel] = useState<string>("anime-manga-big-lama.pt")
+  const [brushModel, setBrushModel] = useState<string>("opencv")
+  const [brushThreshold, setBrushThreshold] = useState<number>(0.5)
+  const [brushExtraDilate, setBrushExtraDilate] = useState<number>(0)
+  const [brushMaxSide, setBrushMaxSide] = useState<number>(512)
   const [detectConf, setDetectConf] = useState<number>(0.25)
   const [fontBubble, setFontBubble] = useState<string>("v_CCFaceFront")
   const [fontThought, setFontThought] = useState<string>("v_CCFaceFront")
@@ -81,7 +104,7 @@ export function SettingsModal({
 
   const testOllama = async () => {
     setOllamaStatus("checking")
-    const res = await checkOllamaConnection("http://localhost:11434")
+    const res = await checkOllamaConnection()
     if (res.ok) {
       setOllamaStatus("online")
       setOllamaModels(res.models)
@@ -100,6 +123,9 @@ export function SettingsModal({
           const s = res.settings
           if (s.available_detectors) setAvailableDetectors(s.available_detectors)
           if (s.available_cleaners) setAvailableCleaners(s.available_cleaners)
+          if (s.available_brush_models && Object.keys(s.available_brush_models).length > 0) {
+            setAvailableBrushModels(s.available_brush_models)
+          }
           if (s.available_ocr_models && Object.keys(s.available_ocr_models).length > 0) {
             setAvailableOcrModels(s.available_ocr_models)
           }
@@ -107,11 +133,16 @@ export function SettingsModal({
           if (s.detector_model) setDetectorModel(s.detector_model)
           if (s.ocr_model) setOcrModel(s.ocr_model)
           if (s.clean_model) setCleanModel(s.clean_model)
+          if (s.brush_model) setBrushModel(s.brush_model)
+          if (s.brush_threshold !== undefined) setBrushThreshold(s.brush_threshold)
+          if (s.brush_extra_dilate !== undefined) setBrushExtraDilate(s.brush_extra_dilate)
+          if (s.brush_max_side !== undefined) setBrushMaxSide(s.brush_max_side)
           if (s.detect_conf !== undefined) setDetectConf(s.detect_conf)
 
           if (s.auto_oval_bubble !== undefined) setAutoOvalBubble(Boolean(s.auto_oval_bubble))
           if (s.default_padding) setDefaultPadding(s.default_padding)
           if (s.default_hyphenation !== undefined) setDefaultHyphenation(Boolean(s.default_hyphenation))
+          if (s.default_stroke !== undefined) setDefaultStroke(Boolean(s.default_stroke))
 
           if (s.lama_downscale !== undefined) setLamaDownscale(Boolean(s.lama_downscale))
           if (s.show_sfx !== undefined) setShowSfx(Boolean(s.show_sfx))
@@ -119,6 +150,16 @@ export function SettingsModal({
           if (s.export_format === "png" || s.export_format === "webp" || s.export_format === "avif") {
             setExportFormat(s.export_format)
           }
+          if (s.auto_reshape_free_text !== undefined) {
+            setAutoReshapeFreeText(Boolean(s.auto_reshape_free_text))
+          }
+          if (s.free_text_aspect_ratio !== undefined) {
+            setFreeTextAspectRatio(s.free_text_aspect_ratio)
+          }
+          if (s.auto_angle_bubble !== undefined) setAutoAngleBubble(Boolean(s.auto_angle_bubble))
+          if (s.auto_angle_thought !== undefined) setAutoAngleThought(Boolean(s.auto_angle_thought))
+          if (s.auto_angle_free_text !== undefined) setAutoAngleFreeText(Boolean(s.auto_angle_free_text))
+          if (s.auto_angle_sfx !== undefined) setAutoAngleSfx(Boolean(s.auto_angle_sfx))
 
           if (s.font_bubble) setFontBubble(s.font_bubble)
           if (s.font_thought) setFontThought(s.font_thought)
@@ -141,14 +182,25 @@ export function SettingsModal({
         detector_model: detectorModel,
         ocr_model: ocrModel,
         clean_model: cleanModel,
+        brush_model: brushModel,
+        brush_threshold: brushThreshold,
+        brush_extra_dilate: brushExtraDilate,
+        brush_max_side: brushMaxSide,
         detect_conf: detectConf,
         auto_oval_bubble: autoOvalBubble,
         default_padding: defaultPadding,
         default_hyphenation: defaultHyphenation,
+        default_stroke: defaultStroke,
         lama_downscale: lamaDownscale,
         show_sfx: showSfx,
         dict_nlp_mode: dictNlpMode,
         export_format: exportFormat,
+        auto_reshape_free_text: autoReshapeFreeText,
+        free_text_aspect_ratio: freeTextAspectRatio,
+        auto_angle_bubble: autoAngleBubble,
+        auto_angle_thought: autoAngleThought,
+        auto_angle_free_text: autoAngleFreeText,
+        auto_angle_sfx: autoAngleSfx,
         font_bubble: fontBubble,
         font_thought: fontThought,
         font_sfx: fontSfx,
@@ -251,8 +303,22 @@ export function SettingsModal({
               onDefaultPaddingChange={setDefaultPadding}
               defaultHyphenation={defaultHyphenation}
               onDefaultHyphenationChange={setDefaultHyphenation}
+              defaultStroke={defaultStroke}
+              onDefaultStrokeChange={setDefaultStroke}
               exportFormat={exportFormat}
               onExportFormatChange={setExportFormat}
+              autoReshapeFreeText={autoReshapeFreeText}
+              onAutoReshapeFreeTextChange={setAutoReshapeFreeText}
+              freeTextAspectRatio={freeTextAspectRatio}
+              onFreeTextAspectRatioChange={setFreeTextAspectRatio}
+              autoAngleBubble={autoAngleBubble}
+              onAutoAngleBubbleChange={setAutoAngleBubble}
+              autoAngleThought={autoAngleThought}
+              onAutoAngleThoughtChange={setAutoAngleThought}
+              autoAngleFreeText={autoAngleFreeText}
+              onAutoAngleFreeTextChange={setAutoAngleFreeText}
+              autoAngleSfx={autoAngleSfx}
+              onAutoAngleSfxChange={setAutoAngleSfx}
             />
           ) : (
             <SettingsParametersTab
@@ -265,6 +331,15 @@ export function SettingsModal({
               onOcrModelChange={setOcrModel}
               cleanModel={cleanModel}
               onCleanModelChange={setCleanModel}
+              availableBrushModels={availableBrushModels}
+              brushModel={brushModel}
+              onBrushModelChange={setBrushModel}
+              brushThreshold={brushThreshold}
+              onBrushThresholdChange={setBrushThreshold}
+              brushExtraDilate={brushExtraDilate}
+              onBrushExtraDilateChange={setBrushExtraDilate}
+              brushMaxSide={brushMaxSide}
+              onBrushMaxSideChange={setBrushMaxSide}
               detectConf={detectConf}
               onDetectConfChange={setDetectConf}
               fontBubble={fontBubble}

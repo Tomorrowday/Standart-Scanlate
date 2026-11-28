@@ -8,6 +8,7 @@ from services.detector_ops.overlap_resolver import (
     find_text_core_bbox,
 )
 from services.detector_ops.yolo_detector import detect_and_filter_bubbles
+from services.detector_ops.angle_estimator import estimate_text_angle_and_obb
 
 __all__ = [
     "sort_manga_reading_order",
@@ -15,4 +16,5 @@ __all__ = [
     "resolve_overlapping_bubbles",
     "find_text_core_bbox",
     "detect_and_filter_bubbles",
+    "estimate_text_angle_and_obb",
 ]

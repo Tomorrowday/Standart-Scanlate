@@ -69,6 +69,7 @@ export interface TitleSettings {
   auto_oval_bubble?: boolean
   default_padding?: PaddingMode
   default_hyphenation?: boolean
+  default_stroke?: boolean
   font_bubble?: string
   font_thought?: string
   font_sfx?: string
@@ -76,9 +77,20 @@ export interface TitleSettings {
   show_sfx?: boolean
   dict_nlp_mode?: "auto" | "sudachi" | "electra" | "bert_large"
   export_format?: ExportFormat
+  brush_model?: string
+  brush_threshold?: number
+  brush_extra_dilate?: number
+  brush_max_side?: number
+  auto_reshape_free_text?: boolean
+  free_text_aspect_ratio?: number
+  auto_angle_bubble?: boolean
+  auto_angle_thought?: boolean
+  auto_angle_free_text?: boolean
+  auto_angle_sfx?: boolean
   available_detectors?: Record<string, string>
   available_ocr_models?: Record<string, string>
   available_cleaners?: Record<string, string>
+  available_brush_models?: Record<string, string>
 }
 
 export interface TitleProject extends TitleSettings {

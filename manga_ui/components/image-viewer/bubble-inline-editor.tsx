@@ -26,12 +26,19 @@ export interface BubbleInlineEditorProps {
   screenScale: number
   /** Автоматически превращать пустой бабл речи в овал после ввода перевода. */
   autoOvalBubble?: boolean
+  /** Авто-переориентация Free-Text (класс 2) после первого перевода. */
+  autoReshapeFreeText?: boolean
+  freeTextAspectRatio?: number
+  hasCleanScan?: boolean
   computeReflowedState: (
     snapshotLines: string[],
     rawInput: string,
     options?: ReflowOptions
   ) => BubbleReflowedState
   onUpdate?: (id: string, patch: Partial<TextBlock>) => void
+  onUpdateTransient?: (id: string, patch: Partial<TextBlock>) => void
+  getHistoryDepth?: () => number
+  onTruncateHistory?: (depth: number) => void
   onClose: () => void
 }
 
@@ -50,8 +57,14 @@ export function BubbleInlineEditor({
   masterBoxPixelH,
   screenScale,
   autoOvalBubble = true,
+  autoReshapeFreeText = false,
+  freeTextAspectRatio = 1.5,
+  hasCleanScan = false,
   computeReflowedState,
   onUpdate,
+  onUpdateTransient,
+  getHistoryDepth,
+  onTruncateHistory,
   onClose,
 }: BubbleInlineEditorProps) {
   const editor = useBubbleInlineEditor({
@@ -61,8 +74,14 @@ export function BubbleInlineEditor({
     masterBoxPixelH,
     screenScale,
     autoOvalBubble,
+    autoReshapeFreeText,
+    freeTextAspectRatio,
+    hasCleanScan,
     computeReflowedState,
     onUpdate,
+    onUpdateTransient,
+    getHistoryDepth,
+    onTruncateHistory,
     onClose,
   })
 

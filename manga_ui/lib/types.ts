@@ -81,6 +81,12 @@ export interface TitleSettings {
   brush_threshold?: number
   brush_extra_dilate?: number
   brush_max_side?: number
+  auto_reshape_free_text?: boolean
+  free_text_aspect_ratio?: number
+  auto_angle_bubble?: boolean
+  auto_angle_thought?: boolean
+  auto_angle_free_text?: boolean
+  auto_angle_sfx?: boolean
   available_detectors?: Record<string, string>
   available_ocr_models?: Record<string, string>
   available_cleaners?: Record<string, string>

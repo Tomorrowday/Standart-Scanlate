@@ -63,6 +63,16 @@ export function SettingsModal({
   // Формат сохранения готовых страниц в папку translated
   const [exportFormat, setExportFormat] = useState<ExportFormat>("png")
 
+  // Авто-переориентация Free-Text (класс 2) после перевода
+  const [autoReshapeFreeText, setAutoReshapeFreeText] = useState<boolean>(false)
+  const [freeTextAspectRatio, setFreeTextAspectRatio] = useState<number>(1.5)
+
+  // Авто-определение угла наклона текста при детекции (отдельный флаг по классам)
+  const [autoAngleBubble, setAutoAngleBubble] = useState<boolean>(false)
+  const [autoAngleThought, setAutoAngleThought] = useState<boolean>(false)
+  const [autoAngleFreeText, setAutoAngleFreeText] = useState<boolean>(false)
+  const [autoAngleSfx, setAutoAngleSfx] = useState<boolean>(false)
+
   // Параметры моделей и шрифтов
   const [detectorModel, setDetectorModel] = useState<string>("yolo_manga.pt")
   const [ocrModel, setOcrModel] = useState<string>("manga-ocr-base")
@@ -140,6 +150,16 @@ export function SettingsModal({
           if (s.export_format === "png" || s.export_format === "webp" || s.export_format === "avif") {
             setExportFormat(s.export_format)
           }
+          if (s.auto_reshape_free_text !== undefined) {
+            setAutoReshapeFreeText(Boolean(s.auto_reshape_free_text))
+          }
+          if (s.free_text_aspect_ratio !== undefined) {
+            setFreeTextAspectRatio(s.free_text_aspect_ratio)
+          }
+          if (s.auto_angle_bubble !== undefined) setAutoAngleBubble(Boolean(s.auto_angle_bubble))
+          if (s.auto_angle_thought !== undefined) setAutoAngleThought(Boolean(s.auto_angle_thought))
+          if (s.auto_angle_free_text !== undefined) setAutoAngleFreeText(Boolean(s.auto_angle_free_text))
+          if (s.auto_angle_sfx !== undefined) setAutoAngleSfx(Boolean(s.auto_angle_sfx))
 
           if (s.font_bubble) setFontBubble(s.font_bubble)
           if (s.font_thought) setFontThought(s.font_thought)
@@ -175,6 +195,12 @@ export function SettingsModal({
         show_sfx: showSfx,
         dict_nlp_mode: dictNlpMode,
         export_format: exportFormat,
+        auto_reshape_free_text: autoReshapeFreeText,
+        free_text_aspect_ratio: freeTextAspectRatio,
+        auto_angle_bubble: autoAngleBubble,
+        auto_angle_thought: autoAngleThought,
+        auto_angle_free_text: autoAngleFreeText,
+        auto_angle_sfx: autoAngleSfx,
         font_bubble: fontBubble,
         font_thought: fontThought,
         font_sfx: fontSfx,
@@ -281,6 +307,18 @@ export function SettingsModal({
               onDefaultStrokeChange={setDefaultStroke}
               exportFormat={exportFormat}
               onExportFormatChange={setExportFormat}
+              autoReshapeFreeText={autoReshapeFreeText}
+              onAutoReshapeFreeTextChange={setAutoReshapeFreeText}
+              freeTextAspectRatio={freeTextAspectRatio}
+              onFreeTextAspectRatioChange={setFreeTextAspectRatio}
+              autoAngleBubble={autoAngleBubble}
+              onAutoAngleBubbleChange={setAutoAngleBubble}
+              autoAngleThought={autoAngleThought}
+              onAutoAngleThoughtChange={setAutoAngleThought}
+              autoAngleFreeText={autoAngleFreeText}
+              onAutoAngleFreeTextChange={setAutoAngleFreeText}
+              autoAngleSfx={autoAngleSfx}
+              onAutoAngleSfxChange={setAutoAngleSfx}
             />
           ) : (
             <SettingsParametersTab

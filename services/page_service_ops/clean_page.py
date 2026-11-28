@@ -7,11 +7,17 @@ from typing import Dict, Optional, Tuple
 from database import get_db, db_session
 from services.cleaner import clean_speech_bubble, load_image_cv2, save_image_cv2, release_vram
 from services.page_service_ops.active_settings import get_active_global_settings
+from services.page_service_ops.free_text_reshape import (
+    clamp_free_text_aspect_ratio,
+    reshape_free_text_box,
+)
 from services.page_service_ops.page_status import resolve_clean_status
 from logger import logger
 
 
-def clean_page_bubbles_service(page_id: int, clean_mode: str = "auto") -> Tuple[Optional[str], str, Dict[str, int]]:
+def clean_page_bubbles_service(
+    page_id: int, clean_mode: str = "auto"
+) -> Tuple[Optional[str], str, Dict[str, int], list]:
     with get_db() as conn:
         cursor = conn.cursor()
         cursor.execute("SELECT file_path, clean_path, status FROM pages WHERE id = ?", (page_id,))
@@ -21,7 +27,8 @@ def clean_page_bubbles_service(page_id: int, clean_mode: str = "auto") -> Tuple[
             raise ValueError("Файл страницы не найден")
 
         cursor.execute(
-            "SELECT x, y, width, height, shape, rotation, rus_text, class_id FROM text_blocks WHERE page_id = ?",
+            "SELECT id, x, y, width, height, shape, rotation, rus_text, class_id "
+            "FROM text_blocks WHERE page_id = ?",
             (page_id,)
         )
         blocks = [dict(r) for r in cursor.fetchall()]
@@ -34,12 +41,14 @@ def clean_page_bubbles_service(page_id: int, clean_mode: str = "auto") -> Tuple[
     brush_threshold = float(cfg.get("brush_threshold") or 0.5)
     brush_extra_dilate = int(cfg.get("brush_extra_dilate") or 0)
     brush_max_side = int(cfg.get("brush_max_side") or 512)
+    reshape_enabled = bool(cfg.get("auto_reshape_free_text", 0))
+    reshape_ratio = clamp_free_text_aspect_ratio(cfg.get("free_text_aspect_ratio", 1.5))
 
     if not blocks:
         # Пустая страница — не ошибка: в пакетном клине главы её нужно просто
         # пропустить, сохранив уже существующий clean_path (например, ручной клин кистью).
         existing_clean = str(page_row["clean_path"]) if page_row["clean_path"] else None
-        return existing_clean, str(page_row["status"]), {"white": 0, "inpaint": 0, "skipped": 1}
+        return existing_clean, str(page_row["status"]), {"white": 0, "inpaint": 0, "skipped": 1}, []
 
     orig_path = str(page_row["file_path"])
     clean_path_raw = str(page_row["clean_path"]) if page_row["clean_path"] else ""
@@ -84,10 +93,39 @@ def clean_page_bubbles_service(page_id: int, clean_mode: str = "auto") -> Tuple[
 
     new_status = resolve_clean_status(page_status_str, has_rus=has_rus)
 
+    # Клин уже завершён по старым вертикальным координатам — теперь Free-Text
+    # можно безопасно переориентировать в горизонталь.
+    reshaped_boxes: list = []
+    if reshape_enabled:
+        img_h, img_w = image.shape[:2]
+        for box in blocks:
+            if int(box.get("class_id") or 0) != 2:
+                continue
+            if not (box.get("rus_text") or "").strip():
+                continue
+            reshaped = reshape_free_text_box(
+                box["x"], box["y"], box["width"], box["height"],
+                img_w, img_h, reshape_ratio,
+            )
+            if not reshaped:
+                continue
+            reshaped_boxes.append({
+                "id": box["id"],
+                "x": reshaped[0],
+                "y": reshaped[1],
+                "width": reshaped[2],
+                "height": reshaped[3],
+            })
+
     with db_session() as cur:
         cur.execute("UPDATE pages SET clean_path = ?, status = ? WHERE id = ?", (clean_path, new_status, page_id))
+        for item in reshaped_boxes:
+            cur.execute(
+                "UPDATE text_blocks SET x = ?, y = ?, width = ?, height = ? WHERE id = ?",
+                (item["x"], item["y"], item["width"], item["height"], item["id"]),
+            )
 
-    return clean_path, new_status, stats
+    return clean_path, new_status, stats, reshaped_boxes
 
 
 def revert_page_clean_service(page_id: int) -> str:

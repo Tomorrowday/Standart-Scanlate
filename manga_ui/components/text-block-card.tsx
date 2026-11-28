@@ -26,6 +26,9 @@ export interface TextBlockCardProps {
   showJapOverlay?: boolean
   defaultFontSize?: number
   autoOvalBubble?: boolean
+  autoReshapeFreeText?: boolean
+  freeTextAspectRatio?: number
+  hasCleanScan?: boolean
   fontBubble?: string
   fontThought?: string
   fontSfx?: string
@@ -52,6 +55,9 @@ export const TextBlockCard = memo(function TextBlockCard({
   showJapOverlay = false,
   defaultFontSize = 14,
   autoOvalBubble = true,
+  autoReshapeFreeText = false,
+  freeTextAspectRatio = 1.5,
+  hasCleanScan = false,
   fontBubble,
   fontThought,
   fontSfx,
@@ -103,7 +109,15 @@ export const TextBlockCard = memo(function TextBlockCard({
     handleClearManualBreaks,
     hasManualNewlines,
     rusRows,
-  } = useCardRusEditor({ block, defaultFontSize, autoOvalBubble, onChange: handleChange })
+  } = useCardRusEditor({
+    block,
+    defaultFontSize,
+    autoOvalBubble,
+    autoReshapeFreeText,
+    freeTextAspectRatio,
+    hasCleanScan,
+    onChange: handleChange,
+  })
 
   useEffect(() => {
     if (isSelected && cardRef.current) {

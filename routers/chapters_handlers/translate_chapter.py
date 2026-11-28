@@ -3,6 +3,11 @@ from fastapi import HTTPException
 
 from database import db_session, get_db
 from services.translator_ops.ollama import translate_via_ollama
+from services.page_service_ops.free_text_reshape import (
+    clamp_free_text_aspect_ratio,
+    get_image_size_fast,
+    reshape_free_text_box,
+)
 from logger import logger
 
 CLASS_TYPE_LABELS = {
@@ -28,7 +33,8 @@ def translate_chapter_endpoint(chapter_id: int):
         cur = conn.cursor()
         cur.execute(
             """
-            SELECT c.id, c.title_id, t.description, g.auto_oval_bubble
+            SELECT c.id, c.title_id, t.description, g.auto_oval_bubble,
+                   g.auto_reshape_free_text, g.free_text_aspect_ratio
             FROM chapters c
             JOIN titles t ON t.id = c.title_id
             LEFT JOIN global_settings g ON g.id = 1
@@ -43,13 +49,17 @@ def translate_chapter_endpoint(chapter_id: int):
         title_id = ch_row["title_id"]
         title_desc = ch_row["description"] or ""
         auto_oval = bool(ch_row["auto_oval_bubble"]) if ch_row["auto_oval_bubble"] is not None else True
+        reshape_enabled = bool(ch_row["auto_reshape_free_text"])
+        reshape_ratio = clamp_free_text_aspect_ratio(ch_row["free_text_aspect_ratio"])
 
         cur.execute("SELECT jap_word, rus_word, context FROM glossary WHERE title_id = ?", (title_id,))
         glossary_rows = [dict(r) for r in cur.fetchall()]
 
         cur.execute(
             """
-            SELECT tb.id, tb.page_id, tb.jap_text, tb.speaker, tb.class_id, tb.shape, p.page_number
+            SELECT tb.id, tb.page_id, tb.jap_text, tb.speaker, tb.class_id, tb.shape,
+                   tb.rus_text, tb.x, tb.y, tb.width, tb.height,
+                   p.page_number, p.file_path, p.clean_path
             FROM text_blocks tb
             JOIN pages p ON p.id = tb.page_id
             WHERE p.chapter_id = ? AND TRIM(tb.jap_text) != ''
@@ -93,6 +103,16 @@ def translate_chapter_endpoint(chapter_id: int):
 
     updated_count = 0
     updated_page_ids: set[int] = set()
+    # Размеры страниц читаются из заголовка файла и кэшируются по page_id.
+    page_size_cache: Dict[int, Any] = {}
+
+    def _page_image_size(block: Dict[str, Any]):
+        page_id = int(block["page_id"])
+        if page_id not in page_size_cache:
+            file_path = block.get("file_path")
+            page_size_cache[page_id] = get_image_size_fast(file_path) if file_path else None
+        return page_size_cache[page_id]
+
     with db_session() as cur:
         for b in blocks:
             b_id = b["id"]
@@ -104,14 +124,42 @@ def translate_chapter_endpoint(chapter_id: int):
             if int(b.get("class_id") or 0) == 0 and auto_oval:
                 new_shape = "ellipse"
 
-            cur.execute(
-                """
-                UPDATE text_blocks
-                SET rus_text = ?, shape = ?, status = 'translated'
-                WHERE id = ?
-                """,
-                (trans_text, new_shape, b_id)
-            )
+            # Free-Text переориентируем только при первом переводе и только
+            # после клина: до клина вертикальные координаты ещё нужны клинеру.
+            reshaped = None
+            had_translation = bool((b.get("rus_text") or "").strip())
+            if (
+                reshape_enabled
+                and int(b.get("class_id") or 0) == 2
+                and not had_translation
+                and b.get("clean_path")
+            ):
+                size = _page_image_size(b)
+                if size:
+                    reshaped = reshape_free_text_box(
+                        b["x"], b["y"], b["width"], b["height"],
+                        size[0], size[1], reshape_ratio,
+                    )
+
+            if reshaped:
+                cur.execute(
+                    """
+                    UPDATE text_blocks
+                    SET rus_text = ?, shape = ?, status = 'translated',
+                        x = ?, y = ?, width = ?, height = ?
+                    WHERE id = ?
+                    """,
+                    (trans_text, new_shape, reshaped[0], reshaped[1], reshaped[2], reshaped[3], b_id)
+                )
+            else:
+                cur.execute(
+                    """
+                    UPDATE text_blocks
+                    SET rus_text = ?, shape = ?, status = 'translated'
+                    WHERE id = ?
+                    """,
+                    (trans_text, new_shape, b_id)
+                )
             updated_count += 1
             updated_page_ids.add(int(b["page_id"]))
 

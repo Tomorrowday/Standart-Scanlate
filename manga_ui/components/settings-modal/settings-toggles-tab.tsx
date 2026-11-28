@@ -3,8 +3,49 @@
 
 "use client"
 
-import { Volume2, Layers, CircleDot, Maximize2, WrapText, FileImage, Paintbrush } from "lucide-react"
+import { Volume2, Layers, CircleDot, Maximize2, WrapText, FileImage, Paintbrush, ArrowLeftRight, RotateCw } from "lucide-react"
 import type { ExportFormat } from "@/lib/types"
+
+const FREE_TEXT_ASPECT_PRESETS: Array<{ label: string; value: number }> = [
+  { label: "4:3", value: 1.33 },
+  { label: "3:2", value: 1.5 },
+  { label: "16:9", value: 1.78 },
+  { label: "2:1", value: 2.0 },
+]
+
+interface AngleToggleRowProps {
+  label: string
+  active: boolean
+  onToggle: (value: boolean) => void
+  dotClass: string
+  activeBgClass: string
+}
+
+function AngleToggleRow({ label, active, onToggle, dotClass, activeBgClass }: AngleToggleRowProps) {
+  return (
+    <div className="flex items-center justify-between gap-3 rounded-lg border border-slate-800 bg-slate-900/60 px-3 py-2">
+      <div className="flex items-center gap-2">
+        <span className={`h-2 w-2 shrink-0 rounded-full ${dotClass}`} />
+        <span className="text-[11px] font-medium text-slate-300">{label}</span>
+      </div>
+      <button
+        type="button"
+        onClick={() => onToggle(!active)}
+        className={[
+          "relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none",
+          active ? activeBgClass : "bg-slate-800",
+        ].join(" ")}
+      >
+        <span
+          className={[
+            "pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow-lg ring-0 transition duration-200 ease-in-out",
+            active ? "translate-x-4" : "translate-x-0",
+          ].join(" ")}
+        />
+      </button>
+    </div>
+  )
+}
 
 export interface SettingsTogglesTabProps {
   showSfx: boolean
@@ -21,6 +62,18 @@ export interface SettingsTogglesTabProps {
   onDefaultStrokeChange: (value: boolean) => void
   exportFormat: ExportFormat
   onExportFormatChange: (value: ExportFormat) => void
+  autoReshapeFreeText: boolean
+  onAutoReshapeFreeTextChange: (value: boolean) => void
+  freeTextAspectRatio: number
+  onFreeTextAspectRatioChange: (value: number) => void
+  autoAngleBubble: boolean
+  onAutoAngleBubbleChange: (value: boolean) => void
+  autoAngleThought: boolean
+  onAutoAngleThoughtChange: (value: boolean) => void
+  autoAngleFreeText: boolean
+  onAutoAngleFreeTextChange: (value: boolean) => void
+  autoAngleSfx: boolean
+  onAutoAngleSfxChange: (value: boolean) => void
 }
 
 export function SettingsTogglesTab({
@@ -38,6 +91,18 @@ export function SettingsTogglesTab({
   onDefaultStrokeChange,
   exportFormat,
   onExportFormatChange,
+  autoReshapeFreeText,
+  onAutoReshapeFreeTextChange,
+  freeTextAspectRatio,
+  onFreeTextAspectRatioChange,
+  autoAngleBubble,
+  onAutoAngleBubbleChange,
+  autoAngleThought,
+  onAutoAngleThoughtChange,
+  autoAngleFreeText,
+  onAutoAngleFreeTextChange,
+  autoAngleSfx,
+  onAutoAngleSfxChange,
 }: SettingsTogglesTabProps) {
   return (
     <div className="space-y-4">
@@ -282,6 +347,129 @@ export function SettingsTogglesTab({
             ].join(" ")}
           />
         </button>
+      </div>
+
+      {/* Тоггл: Авто-переориентация Free-Text после перевода */}
+      <div className="rounded-xl border border-slate-800 bg-slate-950 p-4 transition-colors hover:border-slate-700">
+        <div className="flex items-start justify-between">
+          <div className="space-y-1 pr-4">
+            <div className="flex items-center gap-2">
+              <ArrowLeftRight className="h-4 w-4 text-cyan-400" />
+              <label className="text-xs font-semibold text-slate-200">
+                Переориентировать Free-Text после перевода (класс 2)
+              </label>
+            </div>
+            <p className="text-[11px] text-slate-400 leading-relaxed">
+              <strong>Выключено (по умолчанию):</strong> рамки Free-Text остаются как были найдены.<br />
+              <strong>Включено:</strong> вытянутая вертикальная рамка после появления перевода становится горизонтальной с сохранением площади и центра. Срабатывает только после клина страницы.
+            </p>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => onAutoReshapeFreeTextChange(!autoReshapeFreeText)}
+            className={[
+              "relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none",
+              autoReshapeFreeText ? "bg-cyan-600" : "bg-slate-800",
+            ].join(" ")}
+          >
+            <span
+              className={[
+                "pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-lg ring-0 transition duration-200 ease-in-out",
+                autoReshapeFreeText ? "translate-x-5" : "translate-x-0",
+              ].join(" ")}
+            />
+          </button>
+        </div>
+
+        <div
+          className={[
+            "mt-3 space-y-2 rounded-lg border border-slate-800 bg-slate-900/60 p-3 transition-opacity",
+            autoReshapeFreeText ? "opacity-100" : "opacity-50",
+          ].join(" ")}
+        >
+          <div className="flex items-center justify-between">
+            <span className="text-[11px] font-medium text-slate-300">Целевые пропорции (ширина / высота)</span>
+            <span className="rounded bg-slate-950 px-2 py-0.5 font-mono text-[11px] font-semibold text-cyan-300">
+              {freeTextAspectRatio.toFixed(2)}
+            </span>
+          </div>
+
+          <input
+            type="range"
+            min={1.0}
+            max={3.0}
+            step={0.05}
+            value={freeTextAspectRatio}
+            disabled={!autoReshapeFreeText}
+            onChange={(e) => onFreeTextAspectRatioChange(Number(e.target.value))}
+            className="h-1.5 w-full cursor-pointer appearance-none rounded-full bg-slate-700 accent-cyan-500 disabled:cursor-not-allowed"
+          />
+
+          <div className="flex flex-wrap gap-1.5">
+            {FREE_TEXT_ASPECT_PRESETS.map((preset) => (
+              <button
+                key={preset.label}
+                type="button"
+                disabled={!autoReshapeFreeText}
+                onClick={() => onFreeTextAspectRatioChange(preset.value)}
+                className={[
+                  "rounded px-2 py-0.5 text-[10px] font-semibold transition-colors disabled:cursor-not-allowed",
+                  Math.abs(freeTextAspectRatio - preset.value) < 0.005
+                    ? "bg-cyan-600 text-white"
+                    : "bg-slate-800 text-slate-400 hover:text-slate-200",
+                ].join(" ")}
+              >
+                {preset.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {/* Карточка: авто-определение угла наклона текста при детекции */}
+      <div className="rounded-xl border border-slate-800 bg-slate-950 p-4 transition-colors hover:border-slate-700">
+        <div className="flex items-center gap-2">
+          <RotateCw className="h-4 w-4 text-indigo-400" />
+          <label className="text-xs font-semibold text-slate-200">
+            Авто-определение угла наклона текста (при детекции)
+          </label>
+        </div>
+        <p className="mt-1 text-[11px] text-slate-400 leading-relaxed">
+          Срабатывает при автодетекте страницы: определяет наклон японского текста, игнорирует мелкий
+          наклон <strong>&lt; 5°</strong> и автоматически подгоняет рамку под найденный угол. Отдельный
+          переключатель на каждый тип бабла.
+        </p>
+        <div className="mt-3 space-y-2">
+          <AngleToggleRow
+            label="Бабл речи (0)"
+            active={autoAngleBubble}
+            onToggle={onAutoAngleBubbleChange}
+            dotClass="bg-emerald-500"
+            activeBgClass="bg-emerald-600"
+          />
+          <AngleToggleRow
+            label="Мысли (1)"
+            active={autoAngleThought}
+            onToggle={onAutoAngleThoughtChange}
+            dotClass="bg-sky-500"
+            activeBgClass="bg-sky-600"
+          />
+          <AngleToggleRow
+            label="Текст / Free-Text (2)"
+            active={autoAngleFreeText}
+            onToggle={onAutoAngleFreeTextChange}
+            dotClass="bg-purple-500"
+            activeBgClass="bg-purple-600"
+          />
+          <AngleToggleRow
+            label="Звук / SFX (3)"
+            active={autoAngleSfx}
+            onToggle={onAutoAngleSfxChange}
+            dotClass="bg-orange-500"
+            activeBgClass="bg-orange-600"
+          />
+        </div>
       </div>
 
     </div>

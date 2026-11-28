@@ -12,6 +12,8 @@ import {
   hasManualLineBreaks,
   hasModifiedLineBreaks,
   stripForcedSingleLineMarker,
+  getPageImageMetrics,
+  reshapeFreeTextBox,
   FORCED_SINGLE_LINE_MARKER,
 } from "@/lib/typeset"
 import type { ReflowOptions } from "@/lib/typeset"
@@ -25,6 +27,11 @@ export interface UseBubbleInlineEditorParams {
   screenScale: number
   /** Автоматически превращать пустой бабл речи в овал после ввода перевода. */
   autoOvalBubble?: boolean
+  /** Авто-переориентация Free-Text (класс 2) после первого перевода. */
+  autoReshapeFreeText?: boolean
+  freeTextAspectRatio?: number
+  /** Страница уже заклинена — только тогда можно менять геометрию Free-Text. */
+  hasCleanScan?: boolean
   computeReflowedState: (
     snapshotLines: string[],
     rawInput: string,
@@ -46,6 +53,9 @@ export function useBubbleInlineEditor({
   masterBoxPixelH,
   screenScale,
   autoOvalBubble = true,
+  autoReshapeFreeText = false,
+  freeTextAspectRatio = 1.5,
+  hasCleanScan = false,
   computeReflowedState,
   onUpdate,
   onUpdateTransient,
@@ -117,6 +127,21 @@ export function useBubbleInlineEditor({
     box.shape === "rect" &&
     storageText.trim().length > 0
 
+  // Free-Text переориентируем только при commit, а не на каждый символ:
+  // иначе textarea прыгает под курсором прямо во время ввода.
+  const computeFreeTextReshape = (storageText: string) => {
+    if (
+      (box.class_id ?? 0) !== 2 ||
+      !autoReshapeFreeText ||
+      !hasCleanScan ||
+      !wasEmptyBeforeEditRef.current ||
+      storageText.trim().length === 0
+    ) {
+      return null
+    }
+    return reshapeFreeTextBox(box, getPageImageMetrics(), freeTextAspectRatio)
+  }
+
   const handleTextareaChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
     const nextText = e.target.value
     setLocalText(nextText)
@@ -173,7 +198,8 @@ export function useBubbleInlineEditor({
 
     if (onUpdate) {
       const needsShape = shouldAutoOval(storageText)
-      if (storageText === lastEmittedStorageRef.current && !needsShape) {
+      const reshape = computeFreeTextReshape(storageText)
+      if (storageText === lastEmittedStorageRef.current && !needsShape && !reshape) {
         return
       }
       const hasText = storageText.length > 0
@@ -183,6 +209,13 @@ export function useBubbleInlineEditor({
       }
       if (needsShape) {
         patch.shape = "ellipse"
+        wasEmptyBeforeEditRef.current = false
+      }
+      if (reshape) {
+        patch.x = reshape.x
+        patch.y = reshape.y
+        patch.width = reshape.width
+        patch.height = reshape.height
         wasEmptyBeforeEditRef.current = false
       }
       onUpdate(box.id, patch)

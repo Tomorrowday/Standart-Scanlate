@@ -14,6 +14,7 @@ import {
   stripForcedSingleLineMarker,
   usePageImageMetrics,
   useFontsEpoch,
+  reshapeFreeTextBox,
   FORCED_SINGLE_LINE_MARKER,
 } from "@/lib/typeset"
 
@@ -21,6 +22,11 @@ export interface UseCardRusEditorProps {
   block: TextBlock
   defaultFontSize?: number
   autoOvalBubble?: boolean
+  /** Авто-переориентация Free-Text (класс 2) после первого перевода. */
+  autoReshapeFreeText?: boolean
+  freeTextAspectRatio?: number
+  /** Страница уже заклинена — только тогда можно менять геометрию Free-Text. */
+  hasCleanScan?: boolean
   onChange: (patch: Partial<TextBlock>) => void
 }
 
@@ -46,6 +52,9 @@ export function useCardRusEditor({
   block,
   defaultFontSize = 14,
   autoOvalBubble = true,
+  autoReshapeFreeText = false,
+  freeTextAspectRatio = 1.5,
+  hasCleanScan = false,
   onChange,
 }: UseCardRusEditorProps): UseCardRusEditorReturn {
   const [isFocusedRus, setIsFocusedRus] = useState(false)
@@ -54,7 +63,8 @@ export function useCardRusEditor({
   // при этом очищаются, а renderedLines пересчитывается.
   const fontsEpoch = useFontsEpoch()
 
-  const { naturalW, naturalH } = usePageImageMetrics()
+  const imageMetrics = usePageImageMetrics()
+  const { naturalW, naturalH } = imageMetrics
 
   const rusTextareaRef = useRef<HTMLTextAreaElement>(null)
   const snapshotLinesRef = useRef<string[]>([])
@@ -146,6 +156,24 @@ export function useCardRusEditor({
       !block.rusText
     ) {
       patch.shape = "ellipse"
+    }
+
+    // Free-Text: первая запись перевода в пустой блок и страница уже заклинена.
+    // Повторное редактирование не должно сбрасывать ручной размер рамки.
+    if (
+      currentClassId === 2 &&
+      autoReshapeFreeText &&
+      hasCleanScan &&
+      hasText &&
+      !block.rusText?.trim()
+    ) {
+      const geom = reshapeFreeTextBox(block, imageMetrics, freeTextAspectRatio)
+      if (geom) {
+        patch.x = geom.x
+        patch.y = geom.y
+        patch.width = geom.width
+        patch.height = geom.height
+      }
     }
 
     const storedText = block.rusText || ""

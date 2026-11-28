@@ -158,11 +158,12 @@ def test_clean_empty_page_is_skipped_and_keeps_existing_clean_path(make_page, tm
             (str(clean_file), page_id),
         )
 
-    clean_path, status, stats = clean_page_bubbles_service(page_id)
+    clean_path, status, stats, reshaped_boxes = clean_page_bubbles_service(page_id)
 
     assert clean_path == str(clean_file)
     assert status == "cleaned"
     assert stats == {"white": 0, "inpaint": 0, "skipped": 1}
+    assert reshaped_boxes == []
 
 
 def _png_bytes(color: str = "white") -> bytes:

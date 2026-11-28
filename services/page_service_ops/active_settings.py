@@ -30,6 +30,12 @@ _DEFAULT_SETTINGS: Dict[str, Any] = {
     "brush_threshold": 0.5,
     "brush_extra_dilate": 0,
     "brush_max_side": 512,
+    "auto_reshape_free_text": 0,
+    "free_text_aspect_ratio": 1.5,
+    "auto_angle_bubble": 0,
+    "auto_angle_thought": 0,
+    "auto_angle_free_text": 0,
+    "auto_angle_sfx": 0,
 }
 
 

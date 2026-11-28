@@ -1,7 +1,7 @@
 // manga_ui/hooks/pipelines/export-fullauto-pipeline.ts
 // Экспорт запечённой страницы и полный авто-проход (детекция -> OCR -> клин -> перевод -> экспорт)
 
-import { bakePageBlob, loadImage } from "@/lib/typeset"
+import { bakePageBlob, getPageImageMetrics, loadImage, reshapeFreeTextBox } from "@/lib/typeset"
 import {
   getPageCleanImageUrl,
   getPageImageUrl,
@@ -94,6 +94,10 @@ export async function executeFullAuto(
 
   // Все шаги адресуем зафиксированной странице.
   const targetPageId = currentPage.id
+  // Метрики скана снимаем сразу: после await пользователь мог переключить страницу.
+  const imageMetrics = getPageImageMetrics()
+  const autoReshape = globalSettings.auto_reshape_free_text ?? false
+  const reshapeRatio = globalSettings.free_text_aspect_ratio ?? 1.5
 
   setIsFullAuto(true)
   try {
@@ -178,15 +182,27 @@ export async function executeFullAuto(
         // Единый путь перевода через бэкенд (выбор модели, глоссарий, чанки).
         const translations = await runBatchTranslate(toTranslate, targetPageId)
         const autoOval = globalSettings.auto_oval_bubble ?? true
+        // В Full Auto клин выполняется до перевода, поэтому clean_path уже есть.
+        const hasCleanScan = Boolean(cleanRes.clean_path || currentPage.clean_path)
         currentBlocks = currentBlocks.map((b) => {
           if (translations[b.id]) {
             const isBubble = (b.class_id ?? 0) === 0
-            return {
+            const next = {
               ...b,
               rusText: translations[b.id],
               shape: isBubble && autoOval ? "ellipse" : b.shape,
               status: "translated" as const,
             }
+            if (
+              autoReshape &&
+              hasCleanScan &&
+              (b.class_id ?? 0) === 2 &&
+              !b.rusText?.trim()
+            ) {
+              const geom = reshapeFreeTextBox(b, imageMetrics, reshapeRatio)
+              if (geom) Object.assign(next, geom)
+            }
+            return next
           }
           return b
         })

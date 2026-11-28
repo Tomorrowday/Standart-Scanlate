@@ -35,6 +35,12 @@ class UpdateTitleSettingsRequest(BaseModel):
     brush_threshold: Optional[float] = None
     brush_extra_dilate: Optional[int] = None
     brush_max_side: Optional[int] = None
+    auto_reshape_free_text: Optional[bool] = None
+    free_text_aspect_ratio: Optional[float] = None
+    auto_angle_bubble: Optional[bool] = None
+    auto_angle_thought: Optional[bool] = None
+    auto_angle_free_text: Optional[bool] = None
+    auto_angle_sfx: Optional[bool] = None
 
 
 class GlossaryItemCreate(BaseModel):

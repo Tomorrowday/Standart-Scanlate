@@ -3,6 +3,7 @@ from schemas import UpdateTitleSettingsRequest
 from config import get_available_detectors, get_available_cleaners, get_available_ocr_models, get_available_brush_models
 from logger import logger
 from services.page_service_ops.active_settings import invalidate_global_settings_cache
+from services.page_service_ops.free_text_reshape import clamp_free_text_aspect_ratio
 
 
 def get_global_settings_endpoint():
@@ -32,6 +33,12 @@ def get_global_settings_endpoint():
         "brush_threshold": 0.5,
         "brush_extra_dilate": 0,
         "brush_max_side": 512,
+        "auto_reshape_free_text": 0,
+        "free_text_aspect_ratio": 1.5,
+        "auto_angle_bubble": 0,
+        "auto_angle_thought": 0,
+        "auto_angle_free_text": 0,
+        "auto_angle_sfx": 0,
     }
 
     settings["auto_oval_bubble"] = bool(settings.get("auto_oval_bubble", 1))
@@ -66,6 +73,14 @@ def get_global_settings_endpoint():
         settings["brush_max_side"] = int(settings.get("brush_max_side", 512) or 512)
     except (TypeError, ValueError):
         settings["brush_max_side"] = 512
+    settings["auto_reshape_free_text"] = bool(settings.get("auto_reshape_free_text", 0))
+    settings["free_text_aspect_ratio"] = round(
+        clamp_free_text_aspect_ratio(settings.get("free_text_aspect_ratio", 1.5)), 2
+    )
+    settings["auto_angle_bubble"] = bool(settings.get("auto_angle_bubble", 0))
+    settings["auto_angle_thought"] = bool(settings.get("auto_angle_thought", 0))
+    settings["auto_angle_free_text"] = bool(settings.get("auto_angle_free_text", 0))
+    settings["auto_angle_sfx"] = bool(settings.get("auto_angle_sfx", 0))
 
     return {"success": True, "settings": settings}
 
@@ -171,6 +186,38 @@ def update_global_settings_endpoint(req: UpdateTitleSettingsRequest):
         raw_max_side = int(current.get("brush_max_side") or 512)
     brush_max_side_val = max(128, min(2048, int(round(raw_max_side / 32.0)) * 32))
 
+    if req.auto_reshape_free_text is not None:
+        auto_reshape_val = 1 if req.auto_reshape_free_text else 0
+    else:
+        auto_reshape_val = int(current.get("auto_reshape_free_text") or 0)
+
+    if req.free_text_aspect_ratio is not None:
+        free_text_ratio_val = round(clamp_free_text_aspect_ratio(req.free_text_aspect_ratio), 2)
+    else:
+        free_text_ratio_val = round(
+            clamp_free_text_aspect_ratio(current.get("free_text_aspect_ratio", 1.5)), 2
+        )
+
+    if req.auto_angle_bubble is not None:
+        auto_angle_bubble_val = 1 if req.auto_angle_bubble else 0
+    else:
+        auto_angle_bubble_val = int(current.get("auto_angle_bubble") or 0)
+
+    if req.auto_angle_thought is not None:
+        auto_angle_thought_val = 1 if req.auto_angle_thought else 0
+    else:
+        auto_angle_thought_val = int(current.get("auto_angle_thought") or 0)
+
+    if req.auto_angle_free_text is not None:
+        auto_angle_free_text_val = 1 if req.auto_angle_free_text else 0
+    else:
+        auto_angle_free_text_val = int(current.get("auto_angle_free_text") or 0)
+
+    if req.auto_angle_sfx is not None:
+        auto_angle_sfx_val = 1 if req.auto_angle_sfx else 0
+    else:
+        auto_angle_sfx_val = int(current.get("auto_angle_sfx") or 0)
+
     with db_session() as cur:
         cur.execute(
             """
@@ -178,8 +225,10 @@ def update_global_settings_endpoint(req: UpdateTitleSettingsRequest):
                 id, detector_model, ocr_model, clean_model, detect_conf,
                 auto_oval_bubble, default_padding, default_hyphenation,
                 font_bubble, font_thought, font_sfx, lama_downscale, show_sfx, dict_nlp_mode,
-                export_format, brush_model, brush_threshold, brush_extra_dilate, brush_max_side, default_stroke
-            ) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                export_format, brush_model, brush_threshold, brush_extra_dilate, brush_max_side, default_stroke,
+                auto_reshape_free_text, free_text_aspect_ratio,
+                auto_angle_bubble, auto_angle_thought, auto_angle_free_text, auto_angle_sfx
+            ) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(id) DO UPDATE SET
                 detector_model = excluded.detector_model,
                 ocr_model = excluded.ocr_model,
@@ -199,9 +248,15 @@ def update_global_settings_endpoint(req: UpdateTitleSettingsRequest):
                 brush_threshold = excluded.brush_threshold,
                 brush_extra_dilate = excluded.brush_extra_dilate,
                 brush_max_side = excluded.brush_max_side,
-                default_stroke = excluded.default_stroke
+                default_stroke = excluded.default_stroke,
+                auto_reshape_free_text = excluded.auto_reshape_free_text,
+                free_text_aspect_ratio = excluded.free_text_aspect_ratio,
+                auto_angle_bubble = excluded.auto_angle_bubble,
+                auto_angle_thought = excluded.auto_angle_thought,
+                auto_angle_free_text = excluded.auto_angle_free_text,
+                auto_angle_sfx = excluded.auto_angle_sfx
             """,
-            (detector, ocr_model_val, cleaner, conf, auto_oval, padding, hyph, font_b, font_t, font_s, downscale, show_sfx_val, nlp_mode_val, export_format_val, brush_model_val, brush_threshold_val, brush_extra_dilate_val, brush_max_side_val, default_stroke_val)
+            (detector, ocr_model_val, cleaner, conf, auto_oval, padding, hyph, font_b, font_t, font_s, downscale, show_sfx_val, nlp_mode_val, export_format_val, brush_model_val, brush_threshold_val, brush_extra_dilate_val, brush_max_side_val, default_stroke_val, auto_reshape_val, free_text_ratio_val, auto_angle_bubble_val, auto_angle_thought_val, auto_angle_free_text_val, auto_angle_sfx_val)
         )
 
         cur.execute("SELECT show_sfx FROM global_settings WHERE id = 1")
@@ -234,6 +289,12 @@ def update_global_settings_endpoint(req: UpdateTitleSettingsRequest):
             "brush_threshold": brush_threshold_val,
             "brush_extra_dilate": brush_extra_dilate_val,
             "brush_max_side": brush_max_side_val,
+            "auto_reshape_free_text": bool(auto_reshape_val),
+            "free_text_aspect_ratio": free_text_ratio_val,
+            "auto_angle_bubble": bool(auto_angle_bubble_val),
+            "auto_angle_thought": bool(auto_angle_thought_val),
+            "auto_angle_free_text": bool(auto_angle_free_text_val),
+            "auto_angle_sfx": bool(auto_angle_sfx_val),
         }
     }
 

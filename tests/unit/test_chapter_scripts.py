@@ -56,7 +56,8 @@ def test_build_chapter_export_payloads_matches_page_order_and_types(
     assert dialogues[0]["ru"] == "Б"
     assert dialogues[1]["raw"] == "あ"
     assert dialogues[1]["ru"] == "А"
-    assert dialogues[2]["speaker"] == ""
+    # Пустой speaker не сериализуется — поле необязательное.
+    assert "speaker" not in dialogues[2]
 
     context = json.loads(context_json)
     assert context["synopsis"] == "Синопсис"

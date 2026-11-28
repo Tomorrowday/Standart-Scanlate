@@ -16,6 +16,12 @@ const DEFAULT_GLOBAL_SETTINGS: TitleSettings = {
   font_sfx: "v_Mighty Zeo 2.0",
   show_sfx: false,
   export_format: "png",
+  auto_reshape_free_text: false,
+  free_text_aspect_ratio: 1.5,
+  auto_angle_bubble: false,
+  auto_angle_thought: false,
+  auto_angle_free_text: false,
+  auto_angle_sfx: false,
 }
 
 export interface UseMangaSettingsReturn {

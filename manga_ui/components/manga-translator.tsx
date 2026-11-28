@@ -342,6 +342,8 @@ export function MangaTranslator(_props: MangaTranslatorProps) {
           viewMode={viewMode}
           defaultFontSize={settings.titleFontSize}
           autoOvalBubble={settings.globalSettings.auto_oval_bubble ?? true}
+          autoReshapeFreeText={settings.globalSettings.auto_reshape_free_text ?? false}
+          freeTextAspectRatio={settings.globalSettings.free_text_aspect_ratio ?? 1.5}
           brushSize={brushSize}
           onBrushResize={actions.handleBrushResize}
           activeTool={activeTool}
@@ -401,6 +403,9 @@ export function MangaTranslator(_props: MangaTranslatorProps) {
             showJapOverlay={showJapOverlay}
             defaultFontSize={settings.titleFontSize}
             autoOvalBubble={settings.globalSettings.auto_oval_bubble ?? true}
+            autoReshapeFreeText={settings.globalSettings.auto_reshape_free_text ?? false}
+            freeTextAspectRatio={settings.globalSettings.free_text_aspect_ratio ?? 1.5}
+            hasCleanScan={Boolean(currentPage?.clean_path)}
             fontBubble={settings.globalSettings.font_bubble}
             fontThought={settings.globalSettings.font_thought}
             fontSfx={settings.globalSettings.font_sfx}

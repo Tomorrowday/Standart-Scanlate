@@ -28,7 +28,7 @@ def _clean_page_bubbles_locked(page_id: int, mode: str = "auto"):
             if row:
                 _backup_clean_file_if_exists(str(row["file_path"]), row["clean_path"])
 
-        clean_path, new_status, stats = clean_page_bubbles_service(page_id, clean_mode=mode)
+        clean_path, new_status, stats, reshaped_boxes = clean_page_bubbles_service(page_id, clean_mode=mode)
         if stats.get("skipped"):
             return {
                 "success": True,
@@ -37,13 +37,15 @@ def _clean_page_bubbles_locked(page_id: int, mode: str = "auto"):
                 "page_status": new_status,
                 "whitened": 0,
                 "inpainted": 0,
+                "reshaped_boxes": reshaped_boxes,
             }
         return {
             "success": True,
             "clean_path": clean_path,
             "page_status": new_status,
             "whitened": stats["white"],
-            "inpainted": stats["inpaint"]
+            "inpainted": stats["inpaint"],
+            "reshaped_boxes": reshaped_boxes,
         }
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))

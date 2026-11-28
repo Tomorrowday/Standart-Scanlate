@@ -18,6 +18,9 @@ export interface TextBlocksListProps {
   showJapOverlay?: boolean
   defaultFontSize?: number
   autoOvalBubble?: boolean
+  autoReshapeFreeText?: boolean
+  freeTextAspectRatio?: number
+  hasCleanScan?: boolean
   fontBubble?: string
   fontThought?: string
   fontSfx?: string
@@ -37,6 +40,9 @@ export function TextBlocksList({
   showJapOverlay = false,
   defaultFontSize = 14,
   autoOvalBubble = true,
+  autoReshapeFreeText = false,
+  freeTextAspectRatio = 1.5,
+  hasCleanScan = false,
   fontBubble,
   fontThought,
   fontSfx,
@@ -83,6 +89,9 @@ export function TextBlocksList({
           showJapOverlay={showJapOverlay}
           defaultFontSize={defaultFontSize}
           autoOvalBubble={autoOvalBubble}
+          autoReshapeFreeText={autoReshapeFreeText}
+          freeTextAspectRatio={freeTextAspectRatio}
+          hasCleanScan={hasCleanScan}
           fontBubble={fontBubble}
           fontThought={fontThought}
           fontSfx={fontSfx}

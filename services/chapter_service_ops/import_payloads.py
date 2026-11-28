@@ -7,6 +7,11 @@ from typing import Any, Dict
 
 from database import get_db, db_session
 from logger import logger
+from services.page_service_ops.free_text_reshape import (
+    clamp_free_text_aspect_ratio,
+    get_image_size_fast,
+    reshape_free_text_box,
+)
 
 
 def import_chapter_dialogue_payload(chapter_id: int, file_bytes: bytes) -> Dict[str, Any]:
@@ -31,13 +36,24 @@ def import_chapter_dialogue_payload(chapter_id: int, file_bytes: bytes) -> Dict[
     with get_db() as conn:
         cur = conn.cursor()
 
-        cur.execute("SELECT auto_oval_bubble FROM global_settings WHERE id = 1")
+        cur.execute(
+            """
+            SELECT auto_oval_bubble, auto_reshape_free_text, free_text_aspect_ratio
+            FROM global_settings WHERE id = 1
+            """
+        )
         setting_row = cur.fetchone()
         auto_oval_enabled = bool(setting_row["auto_oval_bubble"]) if setting_row else True
+        reshape_enabled = bool(setting_row["auto_reshape_free_text"]) if setting_row else False
+        reshape_ratio = clamp_free_text_aspect_ratio(
+            setting_row["free_text_aspect_ratio"] if setting_row else 1.5
+        )
 
         cur.execute(
             """
-            SELECT tb.id, tb.page_id, tb.rus_text, tb.speaker, tb.order_index, tb.class_id, tb.shape, tb.font_size, p.page_number
+            SELECT tb.id, tb.page_id, tb.rus_text, tb.speaker, tb.order_index, tb.class_id,
+                   tb.shape, tb.font_size, tb.x, tb.y, tb.width, tb.height,
+                   p.page_number, p.file_path, p.clean_path
             FROM text_blocks tb
             JOIN pages p ON p.id = tb.page_id
             WHERE p.chapter_id = ?
@@ -57,6 +73,17 @@ def import_chapter_dialogue_payload(chapter_id: int, file_bytes: bytes) -> Dict[
     updated_count = 0
     updated_speakers_count = 0
     updated_page_ids: set[int] = set()
+
+    # Размеры страниц читаются из заголовка файла и кэшируются по page_id:
+    # на главе из сотен баблов это не должно превращаться в N+1 открытий.
+    page_size_cache: Dict[int, Any] = {}
+
+    def _page_image_size(block: dict):
+        page_id = int(block["page_id"])
+        if page_id not in page_size_cache:
+            file_path = block.get("file_path")
+            page_size_cache[page_id] = get_image_size_fast(file_path) if file_path else None
+        return page_size_cache[page_id]
 
     with db_session() as cur_session:
         for item in dialogues:
@@ -101,16 +128,62 @@ def import_chapter_dialogue_payload(chapter_id: int, file_bytes: bytes) -> Dict[
             new_status = "translated" if final_ru else "ocr-done"
 
             new_shape = target_block.get("shape", "rect")
-            if target_block.get("class_id", 0) == 0 and auto_oval_enabled:
+            if int(target_block.get("class_id") or 0) == 0 and auto_oval_enabled:
                 new_shape = "ellipse" if final_ru else "rect"
+
+            # Авто-переориентация Free-Text: только переход пустого перевода в
+            # непустой и только на уже заклиненной странице (иначе клин обрежет
+            # вертикальный японский текст по старым координатам).
+            reshaped = None
+            had_translation = bool((target_block.get("rus_text") or "").strip())
+            if (
+                reshape_enabled
+                and int(target_block.get("class_id") or 0) == 2
+                and not had_translation
+                and ru_text
+                and target_block.get("clean_path")
+            ):
+                size = _page_image_size(target_block)
+                if size:
+                    reshaped = reshape_free_text_box(
+                        target_block["x"],
+                        target_block["y"],
+                        target_block["width"],
+                        target_block["height"],
+                        size[0],
+                        size[1],
+                        reshape_ratio,
+                    )
+
+            geom_x, geom_y, geom_w, geom_h = (
+                reshaped
+                if reshaped
+                else (
+                    target_block["x"],
+                    target_block["y"],
+                    target_block["width"],
+                    target_block["height"],
+                )
+            )
 
             cur_session.execute(
                 """
-                UPDATE text_blocks 
-                SET rus_text = ?, speaker = ?, shape = ?, status = ? 
+                UPDATE text_blocks
+                SET rus_text = ?, speaker = ?, shape = ?, status = ?,
+                    x = ?, y = ?, width = ?, height = ?
                 WHERE id = ?
                 """,
-                (final_ru, final_spk, new_shape, new_status, real_block_id)
+                (
+                    final_ru,
+                    final_spk,
+                    new_shape,
+                    new_status,
+                    geom_x,
+                    geom_y,
+                    geom_w,
+                    geom_h,
+                    real_block_id,
+                )
             )
             updated_count += 1
             if final_ru:

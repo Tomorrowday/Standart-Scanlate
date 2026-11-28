@@ -32,6 +32,9 @@ export interface ImageViewerProps {
   defaultFontSize?: number
   /** Автоматически превращать пустой бабл речи в овал после ввода перевода. */
   autoOvalBubble?: boolean
+  /** Авто-переориентация Free-Text (класс 2) после первого перевода. */
+  autoReshapeFreeText?: boolean
+  freeTextAspectRatio?: number
   brushSize: number
   onBrushResize: (delta: number) => void
   activeTool: "box" | "brush"
@@ -66,6 +69,8 @@ export function ImageViewer({
   viewMode,
   defaultFontSize = 14,
   autoOvalBubble = true,
+  autoReshapeFreeText = false,
+  freeTextAspectRatio = 1.5,
   brushSize,
   onBrushResize,
   activeTool,
@@ -369,6 +374,9 @@ export function ImageViewer({
                   activeRotation={isCurrentEdit ? activeRotation : 0}
                   defaultFontSize={defaultFontSize}
                   autoOvalBubble={autoOvalBubble}
+                  autoReshapeFreeText={autoReshapeFreeText}
+                  freeTextAspectRatio={freeTextAspectRatio}
+                  hasCleanScan={hasCleanScan}
                   onStartTransform={startTransform}
                   onSelect={onSelect}
                   onUpdate={onUpdateBlock}

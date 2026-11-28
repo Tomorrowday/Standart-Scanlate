@@ -11,6 +11,8 @@ export async function executeCleanPage(
 ): Promise<void> {
   const {
     textBlocks,
+    textBlocksRef,
+    applyBlocksForPage,
     saveBlocks,
     setViewMode,
     onPageStatusUpdate,
@@ -39,6 +41,21 @@ export async function executeCleanPage(
     if (res.success) {
       if (isCurrentPage(targetPageId)) setViewMode("clean")
       onPageStatusUpdate(targetPageId, (res.page_status as PageStatus) || "cleaned", res.clean_path)
+
+      // Бэкенд уже переориентировал Free-Text в БД после клина: обновляем
+      // стейт без пометки dirty, иначе повторное сохранение затрёт геометрию.
+      const reshaped: Array<{ id: string; x: number; y: number; width: number; height: number }> =
+        res.reshaped_boxes || []
+      if (reshaped.length > 0 && isCurrentPage(targetPageId)) {
+        const byId = new Map(reshaped.map((item) => [item.id, item]))
+        const next = textBlocksRef.current.map((block) => {
+          const geom = byId.get(block.id)
+          return geom
+            ? { ...block, x: geom.x, y: geom.y, width: geom.width, height: geom.height }
+            : block
+        })
+        applyBlocksForPage(targetPageId, next)
+      }
     } else {
       if (isCurrentPage(targetPageId)) discardLastSnapshot()
       alert("Ошибка клина: " + res.error)

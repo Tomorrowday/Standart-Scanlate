@@ -3,6 +3,7 @@
 
 import { releaseVram, runOcr, runBatchTranslate, getGlossary, getProjectTree } from "@/lib/api"
 import { checkOllamaConnection } from "@/lib/api/ollama"
+import { getPageImageMetrics, reshapeFreeTextBox } from "@/lib/typeset"
 import { runConcurrent } from "./concurrent-pool"
 import type { PagePipelineContext } from "./types"
 
@@ -45,6 +46,11 @@ export async function executeTranslateAll(ctx: PagePipelineContext): Promise<voi
 
   // Фиксируем страницу и снимок блоков до первого долгого await.
   const targetPageId = currentPage.id
+  // Метрики скана снимаем сразу: после await пользователь мог переключить страницу.
+  const imageMetrics = getPageImageMetrics()
+  const autoReshape = globalSettings.auto_reshape_free_text ?? false
+  const reshapeRatio = globalSettings.free_text_aspect_ratio ?? 1.5
+  const hasCleanScan = Boolean(currentPage.clean_path)
   setIsBatchTranslating(true)
   try {
     await saveBlocksExplicit(targetPageId, textBlocks, true)
@@ -118,12 +124,23 @@ export async function executeTranslateAll(ctx: PagePipelineContext): Promise<voi
       if (translations[b.id]) {
         translatedCount += 1
         const isBubble = (b.class_id ?? 0) === 0
-        return {
+        const next = {
           ...b,
           rusText: translations[b.id],
           shape: isBubble && autoOval ? "ellipse" : b.shape,
           status: "translated" as const,
         }
+        // Free-Text переориентируем только при первом переводе и после клина.
+        if (
+          autoReshape &&
+          hasCleanScan &&
+          (b.class_id ?? 0) === 2 &&
+          !b.rusText?.trim()
+        ) {
+          const geom = reshapeFreeTextBox(b, imageMetrics, reshapeRatio)
+          if (geom) Object.assign(next, geom)
+        }
+        return next
       }
       return b
     })

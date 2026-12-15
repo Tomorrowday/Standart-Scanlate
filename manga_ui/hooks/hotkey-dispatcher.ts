@@ -30,7 +30,7 @@ export interface HotkeyDispatchContext {
   onDeleteBlock: (id: string) => void
   onMoveBlock: (id: string, direction: "up" | "down") => void
   onUpdateBlock: (id: string, patch: Partial<TextBlock>) => void
-  onCleanPage?: () => void
+  onCleanPage?: (mode?: "auto" | "lama" | "white") => void
   onSpotClean?: (block: TextBlock, method: "auto" | "lama" | "white", deleteAfter?: boolean) => Promise<void>
   onBrushResize?: (delta: number) => void
   onToggleToolMode?: () => void
@@ -137,7 +137,16 @@ export function dispatchMangaHotkey(e: KeyboardEvent, ctx: HotkeyDispatchContext
   if (matchHotkey(e, hotkeys.cleanPage)) {
     if (ctx.onCleanPage) {
       e.preventDefault()
-      ctx.onCleanPage()
+      ctx.onCleanPage("auto")
+      return true
+    }
+  }
+
+  // 6.1. Клин всей страницы методом LaMa (по умолчанию Alt+L)
+  if (matchHotkey(e, hotkeys.cleanPageLama)) {
+    if (ctx.onCleanPage) {
+      e.preventDefault()
+      ctx.onCleanPage("lama")
       return true
     }
   }
@@ -325,6 +334,11 @@ export function dispatchMangaHotkey(e: KeyboardEvent, ctx: HotkeyDispatchContext
   if (matchHotkey(e, hotkeys.toggleUppercase)) {
     e.preventDefault()
     ctx.onUpdateBlock(selectedId, { isUppercase: !activeBlock.isUppercase })
+    return true
+  }
+  if (matchHotkey(e, hotkeys.toggleTextColor)) {
+    e.preventDefault()
+    ctx.onUpdateBlock(selectedId, { textColor: activeBlock.textColor === "white" ? "black" : "white" })
     return true
   }
 

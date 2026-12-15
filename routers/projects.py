@@ -10,6 +10,7 @@ from schemas import (
     ScanProjectRequest,
     AddChapterRequest,
     GlossaryItemCreate,
+    GlossaryItemUpdate,
     UpdateTitleSettingsRequest,
 )
 from routers import projects_handlers as _h
@@ -117,6 +118,12 @@ def add_glossary_item(title_id: int, req: GlossaryItemCreate):
 def delete_glossary_item(title_id: int, entry_id: int):
     """Удалить термин из глоссария."""
     return _h.delete_glossary_item(title_id, entry_id)
+
+
+@router.put("/{title_id}/glossary/{entry_id}")
+def update_glossary_item(title_id: int, entry_id: int, req: GlossaryItemUpdate):
+    """Обновить японское имя, перевод или описание термина глоссария."""
+    return _h.update_glossary_item(title_id, entry_id, req)
 
 
 # ---- Расширенная статистика по тайтлам и главам ----

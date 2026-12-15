@@ -26,6 +26,7 @@ from routers.projects_handlers.title_settings import (
 from routers.projects_handlers.glossary import (
     get_glossary,
     add_glossary_item,
+    update_glossary_item,
     delete_glossary_item,
 )
 from routers.projects_handlers.detailed_stats import (
@@ -53,6 +54,7 @@ __all__ = [
     "get_title_speakers",
     "get_glossary",
     "add_glossary_item",
+    "update_glossary_item",
     "delete_glossary_item",
     "get_all_detailed_stats",
     "recalculate_title_stats",

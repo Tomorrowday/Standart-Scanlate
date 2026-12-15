@@ -3,7 +3,7 @@
 
 from fastapi import HTTPException
 from database import db_session, get_db
-from schemas import GlossaryItemCreate
+from schemas import GlossaryItemCreate, GlossaryItemUpdate
 from services.dictionary import invalidate_glossary_cache
 
 
@@ -42,6 +42,43 @@ def add_glossary_item(title_id: int, req: GlossaryItemCreate):
             "context": context_clean
         }
     }
+
+
+def update_glossary_item(title_id: int, entry_id: int, req: GlossaryItemUpdate):
+    """Обновляет японское имя, перевод или описание термина прямо в глоссарии."""
+    updates: dict = {}
+
+    if req.jap_word is not None:
+        updates["jap_word"] = req.jap_word.strip()
+    if req.rus_word is not None:
+        rus_word_clean = req.rus_word.strip()
+        if not rus_word_clean:
+            raise HTTPException(status_code=400, detail="Русское имя или обозначение персонажа обязательно")
+        updates["rus_word"] = rus_word_clean
+    if req.context is not None:
+        updates["context"] = req.context.strip()
+
+    with db_session() as cur:
+        cur.execute("SELECT id FROM glossary WHERE id = ? AND title_id = ?", (entry_id, title_id))
+        if not cur.fetchone():
+            raise HTTPException(status_code=404, detail="Термин глоссария не найден")
+
+        if updates:
+            set_clause = ", ".join(f"{column} = ?" for column in updates)
+            cur.execute(
+                f"UPDATE glossary SET {set_clause} WHERE id = ? AND title_id = ?",
+                (*updates.values(), entry_id, title_id),
+            )
+
+        cur.execute(
+            "SELECT id, title_id, jap_word, rus_word, context FROM glossary WHERE id = ?",
+            (entry_id,),
+        )
+        row = cur.fetchone()
+
+    invalidate_glossary_cache(title_id)
+
+    return {"success": True, "item": dict(row)}
 
 
 def delete_glossary_item(title_id: int, entry_id: int):

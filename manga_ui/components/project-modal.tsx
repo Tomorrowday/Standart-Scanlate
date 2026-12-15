@@ -12,6 +12,7 @@ import type { GlossaryItem } from "@/lib/types"
 import {
   getGlossary,
   addGlossaryItem,
+  updateGlossaryItem,
   deleteGlossaryItem,
   getProjectTree,
   updateTitleSettings,
@@ -144,6 +145,17 @@ export function ProjectModal({
     clearDictionaryAnalyzeCache()
   }
 
+  const handleUpdateGlossary = async (
+    id: number,
+    patch: { jap_word: string; rus_word: string; context: string }
+  ) => {
+    const updated = await updateGlossaryItem(titleId, id, patch)
+    if (updated) {
+      setGlossary((prev) => prev.map((it) => (it.id === id ? updated : it)))
+      clearDictionaryAnalyzeCache()
+    }
+  }
+
   if (!mounted) return null
 
   return createPortal(
@@ -213,6 +225,7 @@ export function ProjectModal({
               onRusWordChange={setRusWord}
               onContextChange={setContext}
               onAdd={handleAddGlossary}
+              onUpdate={handleUpdateGlossary}
               onDelete={handleDeleteGlossary}
             />
           )}

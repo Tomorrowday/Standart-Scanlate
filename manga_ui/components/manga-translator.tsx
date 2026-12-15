@@ -264,7 +264,7 @@ export function MangaTranslator(_props: MangaTranslatorProps) {
     onDeleteBlock: blocks.deleteBlock,
     onMoveBlock: blocks.moveBlock,
     onUpdateBlock: blocks.updateBlock,
-    onCleanPage: () => void pipelines.handleCleanPage("auto"),
+    onCleanPage: (mode) => void pipelines.handleCleanPage(mode),
     onSpotClean: blocks.spotCleanBlock,
     onBrushResize: actions.handleBrushResize,
     onToggleToolMode: handleToggleToolMode,

@@ -33,7 +33,7 @@ export interface UseMangaHotkeysProps {
   onDeleteBlock: (id: string) => void
   onMoveBlock: (id: string, direction: "up" | "down") => void
   onUpdateBlock: (id: string, patch: Partial<TextBlock>) => void
-  onCleanPage?: () => void
+  onCleanPage?: (mode?: "auto" | "lama" | "white") => void
   onSpotClean?: (block: TextBlock, method: "auto" | "lama" | "white", deleteAfter?: boolean) => Promise<void>
   onBrushResize?: (delta: number) => void
   onToggleToolMode?: () => void

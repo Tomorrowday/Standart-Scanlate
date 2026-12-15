@@ -51,11 +51,13 @@ export type HotkeyActionId =
   | "toggleBold"
   | "toggleItalic"
   | "toggleUppercase"
+  | "toggleTextColor"
   | "setClassBubble"
   | "setClassThought"
   | "setClassText"
   | "setClassSfx"
   | "cleanPage"
+  | "cleanPageLama"
   | "spotWhite"
   | "spotLama"
   | "spotWhiteDel"
@@ -121,12 +123,16 @@ export const DEFAULT_HOTKEYS: HotkeyConfig = {
   toggleStroke: { code: "KeyS", label: "S", name: "Обводка текста", category: "bubble" },
   togglePadding: { code: "KeyF", label: "F", name: "Отступ: Safe/Fit", category: "bubble" },
   toggleHyphenation: { code: "KeyH", label: "H", name: "Мин. переносов", category: "bubble" },
-  toggleBold: { code: "KeyB", label: "B", name: "Жирный шрифт", category: "bubble" },
+  // Клавиша B отдана переключению цвета текста Black/White, поэтому
+  // «Жирный шрифт» переехал на Shift+B.
+  toggleBold: { code: "KeyB", shift: true, label: "Shift+B", name: "Жирный шрифт", category: "bubble" },
   toggleItalic: { code: "KeyI", label: "I", name: "Курсив", category: "bubble" },
   toggleUppercase: { code: "KeyU", label: "U", name: "Все заглавные", category: "bubble" },
+  toggleTextColor: { code: "KeyB", label: "B", name: "Цвет текста: Black / White", category: "bubble" },
 
   // Клин и инструменты
   cleanPage: { code: "KeyC", label: "C", name: "Автоклин страницы (Smart Clean)", category: "cleaning" },
+  cleanPageLama: { code: "KeyL", alt: true, label: "Alt+L", name: "Клин всей страницы: LaMa", category: "cleaning" },
   spotWhite: { code: "KeyW", label: "W", name: "Точечный клин: Белый", category: "cleaning" },
   spotLama: { code: "KeyL", label: "L", name: "Точечный клин: LaMa", category: "cleaning" },
   spotWhiteDel: { code: "KeyW", shift: true, label: "Shift+W", name: "Белый + Удалить", category: "cleaning" },
@@ -239,6 +245,16 @@ export function loadHotkeys(): HotkeyConfig {
       const thought = merged.setClassThought
       if (thought && thought.code === "KeyV" && !thought.ctrl && !thought.shift && !thought.alt) {
         merged.setClassThought = { ...DEFAULT_HOTKEYS.setClassThought }
+      }
+    }
+
+    // Миграция: клавиша "B" перешла от «Жирного шрифта» к переключению цвета
+    // текста Black/White. Если пользователь ещё не трогал новый бинд, а у
+    // жирного остался старый одиночный B — переносим его на Shift+B.
+    if (!parsed.toggleTextColor) {
+      const bold = merged.toggleBold
+      if (bold && bold.code === "KeyB" && !bold.ctrl && !bold.shift && !bold.alt) {
+        merged.toggleBold = { ...DEFAULT_HOTKEYS.toggleBold }
       }
     }
 

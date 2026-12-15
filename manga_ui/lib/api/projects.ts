@@ -127,6 +127,23 @@ export async function addGlossaryItem(
   return data.item
 }
 
+export async function updateGlossaryItem(
+  titleId: number,
+  entryId: number,
+  patch: { jap_word?: string; rus_word?: string; context?: string }
+): Promise<GlossaryItem> {
+  const res = await fetch(`${API_BASE_URL}/api/projects/${titleId}/glossary/${entryId}`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(patch),
+  })
+  const data = await handleApiResponse<{ success: boolean; item: GlossaryItem }>(
+    res,
+    "Ошибка обновления термина глоссария"
+  )
+  return data.item
+}
+
 export async function deleteGlossaryItem(titleId: number, entryId: number): Promise<void> {
   const res = await fetch(`${API_BASE_URL}/api/projects/${titleId}/glossary/${entryId}`, {
     method: "DELETE",

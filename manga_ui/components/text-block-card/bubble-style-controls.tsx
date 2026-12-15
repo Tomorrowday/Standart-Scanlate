@@ -115,9 +115,10 @@ export function BubbleStyleControls({
                 : "border-slate-800 bg-slate-900 text-slate-300 hover:bg-slate-800",
             ].join(" ")}
             title={
-              isWhiteText
+              (isWhiteText
                 ? "Цвет текста: Белый (обводка черная)"
-                : "Цвет текста: Чёрный (обводка белая)"
+                : "Цвет текста: Чёрный (обводка белая)") +
+              ` [${hotkeys.toggleTextColor.label}]`
             }
           >
             <Palette className="h-3 w-3" />

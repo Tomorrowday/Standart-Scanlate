@@ -47,3 +47,11 @@ class GlossaryItemCreate(BaseModel):
     jap_word: Optional[str] = ""
     rus_word: str
     context: Optional[str] = ""
+
+
+class GlossaryItemUpdate(BaseModel):
+    """Частичное обновление термина глоссария (инлайн-редактирование)."""
+
+    jap_word: Optional[str] = None
+    rus_word: Optional[str] = None
+    context: Optional[str] = None

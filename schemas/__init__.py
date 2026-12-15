@@ -16,6 +16,7 @@ from .projects import (
     AddChapterRequest,
     UpdateTitleSettingsRequest,
     GlossaryItemCreate,
+    GlossaryItemUpdate,
 )
 from .dictionary import (
     DictAnalyzeRequest,
@@ -37,6 +38,7 @@ __all__ = [
     "AddChapterRequest",
     "UpdateTitleSettingsRequest",
     "GlossaryItemCreate",
+    "GlossaryItemUpdate",
     "DictAnalyzeRequest",
     "DictLookupRequest",
     "DictGlossaryUpsertRequest",

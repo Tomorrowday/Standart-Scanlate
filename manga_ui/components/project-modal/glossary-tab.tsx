@@ -1,9 +1,11 @@
 // manga_ui/components/project-modal/glossary-tab.tsx
-// Вкладка «Глоссарий»: подсказка, форма добавления термина и таблица с удалением
+// Вкладка «Глоссарий»: подсказка, форма добавления термина и таблица
+// с инлайн-редактированием имени/описания и удалением
 
 "use client"
 
-import { Sparkles, Plus, Trash2, Loader2 } from "lucide-react"
+import { useState, type KeyboardEvent as ReactKeyboardEvent } from "react"
+import { Sparkles, Plus, Trash2, Loader2, Pencil, Check, X } from "lucide-react"
 import type { GlossaryItem } from "@/lib/types"
 
 export interface GlossaryTabProps {
@@ -17,6 +19,7 @@ export interface GlossaryTabProps {
   onRusWordChange: (value: string) => void
   onContextChange: (value: string) => void
   onAdd: () => void
+  onUpdate: (id: number, patch: { jap_word: string; rus_word: string; context: string }) => Promise<void>
   onDelete: (id: number) => Promise<void>
 }
 
@@ -31,8 +34,56 @@ export function GlossaryTab({
   onRusWordChange,
   onContextChange,
   onAdd,
+  onUpdate,
   onDelete,
 }: GlossaryTabProps) {
+  const [editingId, setEditingId] = useState<number | null>(null)
+  const [editJapWord, setEditJapWord] = useState("")
+  const [editRusWord, setEditRusWord] = useState("")
+  const [editContext, setEditContext] = useState("")
+  const [isSavingEdit, setIsSavingEdit] = useState(false)
+
+  const startEditing = (item: GlossaryItem) => {
+    setEditingId(item.id)
+    setEditJapWord(item.jap_word || "")
+    setEditRusWord(item.rus_word || "")
+    setEditContext(item.context || "")
+  }
+
+  const cancelEditing = () => {
+    if (isSavingEdit) return
+    setEditingId(null)
+  }
+
+  const saveEditing = async () => {
+    if (editingId === null || isSavingEdit) return
+    if (!editRusWord.trim()) return
+
+    setIsSavingEdit(true)
+    try {
+      await onUpdate(editingId, {
+        jap_word: editJapWord.trim(),
+        rus_word: editRusWord.trim(),
+        context: editContext.trim(),
+      })
+      setEditingId(null)
+    } catch (err) {
+      alert("Не удалось сохранить термин: " + String(err))
+    } finally {
+      setIsSavingEdit(false)
+    }
+  }
+
+  const handleEditKeyDown = (e: ReactKeyboardEvent) => {
+    if (e.key === "Enter") {
+      e.preventDefault()
+      void saveEditing()
+    } else if (e.key === "Escape") {
+      e.preventDefault()
+      cancelEditing()
+    }
+  }
+
   return (
     <div className="space-y-4">
       <div className="flex items-start gap-2.5 rounded-xl border border-indigo-950 bg-indigo-950/30 p-3.5 text-xs text-indigo-200">
@@ -88,7 +139,7 @@ export function GlossaryTab({
               <th className="px-4 py-2.5 font-semibold">Японский оригинал</th>
               <th className="px-4 py-2.5 font-semibold">Имя / Термин</th>
               <th className="px-4 py-2.5 font-semibold">Контекст / Роль</th>
-              <th className="w-10 px-4 py-2.5 text-right"></th>
+              <th className="w-20 px-4 py-2.5 text-right"></th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-800/60 bg-slate-900/40">
@@ -106,23 +157,101 @@ export function GlossaryTab({
                 </td>
               </tr>
             ) : (
-              glossary.map((item) => (
-                <tr key={item.id} className="hover:bg-slate-800/40 transition-colors">
-                  <td className="px-4 py-2.5 font-semibold text-slate-200">
-                    {item.jap_word || <span className="text-slate-500 italic">—</span>}
-                  </td>
-                  <td className="px-4 py-2.5 font-medium text-emerald-400">{item.rus_word}</td>
-                  <td className="px-4 py-2.5 text-slate-400">{item.context || "—"}</td>
-                  <td className="px-4 py-2.5 text-right">
-                    <button
-                      onClick={() => onDelete(item.id)}
-                      className="rounded p-1 text-slate-500 hover:bg-slate-800 hover:text-rose-400 transition-colors"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
-                  </td>
-                </tr>
-              ))
+              glossary.map((item) => {
+                const isEditing = editingId === item.id
+
+                if (isEditing) {
+                  return (
+                    <tr key={item.id} className="bg-slate-800/60">
+                      <td className="px-2 py-2">
+                        <input
+                          type="text"
+                          value={editJapWord}
+                          onChange={(e) => setEditJapWord(e.target.value)}
+                          onKeyDown={handleEditKeyDown}
+                          placeholder="Японский..."
+                          className="w-full rounded border border-slate-700 bg-slate-950 px-2 py-1 text-xs text-slate-100 focus:border-indigo-500 focus:outline-none"
+                        />
+                      </td>
+                      <td className="px-2 py-2">
+                        <input
+                          type="text"
+                          autoFocus
+                          value={editRusWord}
+                          onChange={(e) => setEditRusWord(e.target.value)}
+                          onKeyDown={handleEditKeyDown}
+                          placeholder="Имя / Термин"
+                          className="w-full rounded border border-emerald-600/80 bg-slate-950 px-2 py-1 text-xs text-white focus:border-emerald-400 focus:outline-none"
+                        />
+                      </td>
+                      <td className="px-2 py-2">
+                        <input
+                          type="text"
+                          value={editContext}
+                          onChange={(e) => setEditContext(e.target.value)}
+                          onKeyDown={handleEditKeyDown}
+                          placeholder="Контекст / род / кто это (опц.)"
+                          className="w-full rounded border border-slate-700 bg-slate-950 px-2 py-1 text-xs text-slate-300 focus:border-slate-500 focus:outline-none"
+                        />
+                      </td>
+                      <td className="px-2 py-2">
+                        <div className="flex items-center justify-end gap-1">
+                          <button
+                            type="button"
+                            onClick={() => void saveEditing()}
+                            disabled={isSavingEdit || !editRusWord.trim()}
+                            className="rounded p-1 text-emerald-400 hover:bg-emerald-950/60 hover:text-emerald-200 disabled:opacity-40 transition-colors"
+                            title="Сохранить (Enter)"
+                          >
+                            {isSavingEdit ? (
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            ) : (
+                              <Check className="h-3.5 w-3.5" />
+                            )}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={cancelEditing}
+                            disabled={isSavingEdit}
+                            className="rounded p-1 text-slate-500 hover:bg-slate-800 hover:text-rose-400 disabled:opacity-40 transition-colors"
+                            title="Отмена (Esc)"
+                          >
+                            <X className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  )
+                }
+
+                return (
+                  <tr key={item.id} className="hover:bg-slate-800/40 transition-colors">
+                    <td className="px-4 py-2.5 font-semibold text-slate-200">
+                      {item.jap_word || <span className="text-slate-500 italic">—</span>}
+                    </td>
+                    <td className="px-4 py-2.5 font-medium text-emerald-400">{item.rus_word}</td>
+                    <td className="px-4 py-2.5 text-slate-400">{item.context || "—"}</td>
+                    <td className="px-4 py-2.5">
+                      <div className="flex items-center justify-end gap-1">
+                        <button
+                          onClick={() => startEditing(item)}
+                          className="rounded p-1 text-slate-500 hover:bg-slate-800 hover:text-indigo-300 transition-colors"
+                          title="Редактировать термин"
+                        >
+                          <Pencil className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          onClick={() => onDelete(item.id)}
+                          className="rounded p-1 text-slate-500 hover:bg-slate-800 hover:text-rose-400 transition-colors"
+                          title="Удалить термин"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                )
+              })
             )}
           </tbody>
         </table>

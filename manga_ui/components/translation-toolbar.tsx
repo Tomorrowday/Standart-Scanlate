@@ -123,7 +123,7 @@ export function TranslationToolbar({
                 "flex items-center gap-1 rounded-l bg-slate-800 px-2 py-1 text-xs font-medium text-slate-200 transition-colors hover:bg-slate-700 hover:text-white disabled:opacity-50",
                 !hasCleanScan ? "rounded-r" : "",
               ].join(" ")}
-              title="2. Умный клин (клик — Auto, наведите для выбора White / LaMa)"
+              title={`2. Умный клин (клик — Auto [${hotkeys.cleanPage.label}], ${hotkeys.cleanPageLama.label} — вся страница LaMa; наведите для White / LaMa)`}
             >
               {isCleaning ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5 text-purple-400" />}
               2. Clean
@@ -155,7 +155,7 @@ export function TranslationToolbar({
                   className="flex items-center justify-between rounded px-2 py-1 text-left text-[11px] text-slate-200 hover:bg-slate-800 hover:text-white transition-colors"
                 >
                   <span className="font-medium">Clean Auto</span>
-                  <span className="text-[9px] text-purple-400 font-mono">Smart</span>
+                  <span className="text-[9px] text-purple-400 font-mono">Smart [{hotkeys.cleanPage.label}]</span>
                 </button>
                 <button
                   type="button"
@@ -171,7 +171,7 @@ export function TranslationToolbar({
                   className="flex items-center justify-between rounded px-2 py-1 text-left text-[11px] text-purple-300 hover:bg-purple-950/60 hover:text-purple-100 transition-colors"
                 >
                   <span className="font-medium">Clean LaMa</span>
-                  <span className="text-[9px] text-pink-400 font-mono">Stroke</span>
+                  <span className="text-[9px] text-pink-400 font-mono">[{hotkeys.cleanPageLama.label}]</span>
                 </button>
               </div>
             </div>

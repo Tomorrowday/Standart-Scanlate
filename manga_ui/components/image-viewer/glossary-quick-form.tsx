@@ -37,7 +37,9 @@ export function GlossaryQuickForm({
     e.stopPropagation()
     setIsAddingGlossary(true)
     onExpandedChange?.(true)
-    setJapInput(token.glossary_match?.jap_word || token.lemma || token.surface)
+    // Для нового термина берём точную форму из текста (surface): lemma —
+    // это словарная/нормализованная форма, где кандзи могут отличаться от скана.
+    setJapInput(token.glossary_match?.jap_word || token.surface || token.lemma)
     setRuInput(token.glossary_match?.rus_word || "")
     setContextInput(
       token.glossary_match?.context ||
